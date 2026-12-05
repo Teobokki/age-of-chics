@@ -19,12 +19,14 @@ from urllib.request import Request, urlopen
 import deck_io
 
 APP = "AGE OF CHICS™ BY HYPERION"
-APP_VERSION = "2.5.1"
+APP_VERSION = "2.6.0"
 COPYRIGHT = "\u00a92026 EX Inc./HYPERION DIGITAL \u00a92026"
 REPO = "Teobokki/age-of-chics"
 UPDATE_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
 BUNDLED_SLIDE_COUNT = 7
 SLIDE_COUNT = BUNDLED_SLIDE_COUNT  # bundled default; live count is len(pixmaps)
+DLC_LABEL = "AOC\u2122 DLC 2026"
+DLC_SLIDE_COUNT = 26
 DECK_PPTX = "AGE OF CHICS.pptx"
 DECK_PDF = "AGE OF CHICS.pdf"
 ZVR_LABEL = "debauche lux zvr™ JANUARY 12 2027"
@@ -122,6 +124,10 @@ def deck_file(name):
 
 def slide_path(i):
     return deck_file("slide-%d.png" % i)
+
+
+def dlc_slide_path(i):
+    return res_path("assets", "dlc", "dlc-%d.png" % i)
 
 
 QSS = """
@@ -630,6 +636,7 @@ class TeaserPage(QWidget):
 class HomePage(QWidget):
     start = Signal()
     zvr = Signal()
+    dlc = Signal()
     present = Signal()
     export_pdf = Signal()
     open_deck = Signal()
@@ -672,6 +679,11 @@ class HomePage(QWidget):
         b.setCursor(Qt.PointingHandCursor)
         b.clicked.connect(self.start.emit)
         row.addWidget(b)
+        d = QPushButton(DLC_LABEL)
+        d.setObjectName("accent")
+        d.setCursor(Qt.PointingHandCursor)
+        d.clicked.connect(self.dlc.emit)
+        row.addWidget(d)
         z = ZvrHomeButton()
         z.clicked.connect(self.zvr.emit)
         row.addWidget(z)
@@ -696,6 +708,7 @@ class Main(QMainWindow):
         self.present_win = None
         self.pixmaps = []
         self._external_path = None
+        self._dlc = False
         self._export_pdf_path = deck_file(DECK_PDF)
         self._source_for_open = deck_file(DECK_PPTX)
         self._load_bundled_pixmaps()
@@ -745,7 +758,8 @@ class Main(QMainWindow):
         v.addWidget(self.stack, 1)
 
         self.home = HomePage()
-        self.home.start.connect(self.show_slides)
+        self.home.start.connect(self.start_base)
+        self.home.dlc.connect(self.show_dlc)
         self.home.zvr.connect(self.show_teaser)
         self.home.present.connect(self.present_from_home)
         self.home.export_pdf.connect(self.export_pdf)
@@ -890,6 +904,36 @@ class Main(QMainWindow):
         self.btn_home.setEnabled(True)
         self._refresh()
 
+    def start_base(self):
+        # START always plays the base game deck.
+        if self._dlc:
+            self.load_bundled()
+        self.show_slides()
+
+    def show_dlc(self):
+        self.load_dlc()
+        self.show_slides()
+
+    def load_dlc(self):
+        pms = []
+        for i in range(1, DLC_SLIDE_COUNT + 1):
+            pm = QPixmap(dlc_slide_path(i))
+            if pm.isNull():
+                pm = QPixmap(1280, 720)
+                pm.fill(QColor(0, 0, 0))
+            pms.append(pm)
+        self.pixmaps = pms
+        self._dlc = True
+        self._external_path = None
+        self._export_pdf_path = None
+        self._source_for_open = None
+        self.index = 1
+        self._rebuild_thumbs()
+        if self.present_win is not None:
+            self.present_win.set_pixmaps(self.pixmaps, self.index)
+        self._apply_title()
+        self._refresh()
+
     def present_from_home(self):
         self.index = 1
         self.show_slides()
@@ -901,10 +945,14 @@ class Main(QMainWindow):
     def _source_label(self):
         if self._external_path:
             return os.path.basename(self._external_path)
+        if self._dlc:
+            return DLC_LABEL
         return "Bundled deck"
 
     def _apply_title(self):
-        if self._external_path:
+        if self._dlc:
+            self.setWindowTitle("%s \u2014 %s" % (APP, DLC_LABEL))
+        elif self._external_path:
             self.setWindowTitle("%s \u2014 %s" % (APP, os.path.basename(self._external_path)))
         else:
             self.setWindowTitle(APP)
@@ -928,6 +976,7 @@ class Main(QMainWindow):
                 pm.fill(QColor(0, 0, 0))
             self.pixmaps.append(pm)
         self._external_path = None
+        self._dlc = False
         self._export_pdf_path = deck_file(DECK_PDF)
         self._source_for_open = deck_file(DECK_PPTX)
 
@@ -992,6 +1041,7 @@ class Main(QMainWindow):
             if not pms:
                 raise deck_io.DeckError("This file has no pages.")
             self.pixmaps = pms
+            self._dlc = False
             self._external_path = source
             self._export_pdf_path = pdf_path or source
             self._source_for_open = source
@@ -1037,6 +1087,10 @@ class Main(QMainWindow):
             self.show_slides()
 
     def reload_file(self):
+        if self._dlc:
+            self.load_dlc()
+            self.status.showMessage("Reloaded %s  \u00b7  %s" % (DLC_LABEL, COPYRIGHT))
+            return
         if self._external_path:
             if not os.path.isfile(self._external_path):
                 QMessageBox.warning(
@@ -1114,7 +1168,30 @@ class Main(QMainWindow):
         win.showFullScreen()
         win.activateWindow()
 
+    def _export_dlc_pdf(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export PDF", os.path.join(downloads_dir(), "AOC DLC 2026.pdf"),
+            "PDF (*.pdf);;All files (*.*)"
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".pdf"):
+            path += ".pdf"
+        try:
+            from PIL import Image
+            ims = [Image.open(dlc_slide_path(i)).convert("RGB") for i in range(1, DLC_SLIDE_COUNT + 1)]
+            ims[0].save(path, "PDF", save_all=True, append_images=ims[1:], resolution=150.0,
+                        title=DLC_LABEL)
+        except Exception as e:
+            QMessageBox.warning(self, APP, "Could not save the PDF.\n%s" % e)
+            return
+        self.status.showMessage("Saved " + path)
+        QMessageBox.information(self, APP, "Saved:\n" + path)
+
     def export_pdf(self):
+        if self._dlc:
+            self._export_dlc_pdf()
+            return
         src = self._export_pdf_path or deck_file(DECK_PDF)
         if not src or not os.path.isfile(src):
             QMessageBox.warning(self, APP, "No PDF is available to export.")
@@ -1139,6 +1216,11 @@ class Main(QMainWindow):
         QMessageBox.information(self, APP, "Saved:\n" + path)
 
     def open_original(self):
+        if self._dlc:
+            QMessageBox.information(
+                self, APP,
+                "%s is shown as protected slide images. Use Export PDF to save a copy." % DLC_LABEL)
+            return
         src = self._source_for_open or deck_file(DECK_PPTX)
         if not src or not os.path.isfile(src):
             QMessageBox.warning(self, APP, "The presentation file is missing.")
@@ -1356,8 +1438,32 @@ def take_shots(app, win: Main, splash_pm, out_dir):
     QTimer.singleShot(200, app.quit)
 
 
+def take_dlc_shots(app, win, out_dir):
+    os.makedirs(out_dir, exist_ok=True)
+    win.resize(1280, 800)
+    win.show()
+    app.processEvents()
+    win.show_home()
+    app.processEvents()
+    time.sleep(0.3)
+    app.processEvents()
+    win.grab().save(os.path.join(out_dir, "aoc_dlc_home.png"))
+    win.show_dlc()
+    win.goto_slide(4)
+    app.processEvents()
+    time.sleep(0.3)
+    app.processEvents()
+    win.grab().save(os.path.join(out_dir, "aoc_dlc_slide4.png"))
+    print("DLC", win.slide_count(), win.windowTitle(), win.counter.text())
+    win.start_base()
+    app.processEvents()
+    print("BASE", win.slide_count(), win.windowTitle())
+    app.quit()
+
+
 def main():
     shots = "--shots" in sys.argv
+    dlcshots = "--dlcshots" in sys.argv
     skip = "--skip-update" in sys.argv
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
@@ -1377,7 +1483,10 @@ def main():
         splash_pm = run_startup_update_check(app, force_shots=shots)
 
     win = Main()
-    if shots:
+    if dlcshots:
+        out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else "docs"
+        QTimer.singleShot(100, lambda: take_dlc_shots(app, win, out))
+    elif shots:
         out = "docs"
         if "--out" in sys.argv:
             i = sys.argv.index("--out")
