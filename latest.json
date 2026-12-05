@@ -1,13 +1,13 @@
 {
-  "version": "2.5.1",
-  "url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.5.1/AGE-OF-CHICS-Setup-2.5.1.exe",
-  "installer_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.5.1/AGE-OF-CHICS-Setup-2.5.1.exe",
-  "portable_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.5.1/AGE-OF-CHICS-Portable-2.5.1.exe",
-  "release_url": "https://github.com/Teobokki/age-of-chics/releases/tag/v2.5.1",
-  "sha256": "51d748a2dbce6aa9450db93b522e7291ad127e95110726b3f0a323086dc7f3fd",
-  "size": 36993603,
-  "portable_sha256": "57129523c6cda86659127e4c82bbcf5866617d44062a0bc7093c89aec43134ba",
-  "portable_size": 47726198,
-  "published": "2026-11-24",
-  "notes": "AGE OF CHICS™ BY HYPERION 2.5.1 — teaser button and caption now read debauche lux zvr™ JANUARY 12 2027. Countdown unchanged."
+  "version": "2.6.0",
+  "url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.6.0/AGE-OF-CHICS-Setup-2.6.0.exe",
+  "installer_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.6.0/AGE-OF-CHICS-Setup-2.6.0.exe",
+  "portable_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.6.0/AGE-OF-CHICS-Portable-2.6.0.exe",
+  "release_url": "https://github.com/Teobokki/age-of-chics/releases/tag/v2.6.0",
+  "sha256": "2773e79df55cec631f6c8f7f6fa9990b3e450451ee11a0d40233e634213bc8e0",
+  "size": 54117557,
+  "portable_sha256": "cde94717d12dd6636bccc08de42c3635c2d368d36a30d3a9f980d330013150b0",
+  "portable_size": 64869268,
+  "published": "2026-12-05",
+  "notes": "AGE OF CHICS™ BY HYPERION 2.6.0 — new AOC™ DLC 2026 button beside START and debauche lux zvr™. Opens the 26-slide DLC in the same viewer."
 }
