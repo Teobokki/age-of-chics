@@ -4,12 +4,12 @@ VSVersionInfo(
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'EX Inc.'),
       StringStruct('FileDescription', 'AGE OF CHICS™ BY HYPERION'),
-      StringStruct('FileVersion', '2.6.0'),
+      StringStruct('FileVersion', '2.7.0'),
       StringStruct('InternalName', 'AGE OF CHICS'),
       StringStruct('LegalCopyright', '\u00a92026 EX Inc./HYPERION DIGITAL \u00a92026'),
       StringStruct('OriginalFilename', 'AGE OF CHICS.exe'),
       StringStruct('ProductName', 'AGE OF CHICS™ BY HYPERION'),
-      StringStruct('ProductVersion', '2.6.0')])]),
+      StringStruct('ProductVersion', '2.7.0')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
 )

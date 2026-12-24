@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 import deck_io
 
 APP = "AGE OF CHICS™ BY HYPERION"
-APP_VERSION = "2.6.0"
+APP_VERSION = "2.7.0"
 COPYRIGHT = "\u00a92026 EX Inc./HYPERION DIGITAL \u00a92026"
 REPO = "Teobokki/age-of-chics"
 UPDATE_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
@@ -633,6 +633,684 @@ class TeaserPage(QWidget):
         self.count.setText(zvr_countdown_text())
 
 
+# ==== 2.7.0: Emblade Starheart-style scene board (unlimited scenes, online sync, fullscreen, owner controls) ====
+import base64
+import hashlib
+import io
+import subprocess
+
+BOARD_MANIFEST_URL = "https://raw.githubusercontent.com/%s/main/board.json" % REPO
+BOARD_ASSET_PREFIX = "https://github.com/%s/releases/download/board-" % REPO
+BOARD_MAX_BYTES = 20 * 1024 * 1024
+BOARD_MAX_SIDE = 1920
+BOARD_PUBLISH_LABEL = "AOC ADAUGA"
+BOARD_PUBLISHER = "Teobokki"
+BOARD_USER_AGENT = "AGE-OF-CHICS-BY-HYPERION/%s" % APP_VERSION   # ASCII only (HTTP headers are latin-1)
+_BOARD_NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}
+
+
+def board_dir():
+    d = os.path.join(deck_io.app_data_dir(), "board")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _board_sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def _board_check_entry(im):
+    url, sha, size = str(im.get("url") or ""), str(im.get("sha256") or "").lower(), int(im.get("size") or 0)
+    if not url.startswith(BOARD_ASSET_PREFIX) or ".." in url or len(url) > 300:
+        raise ValueError("board image url not allowed")
+    if not re.fullmatch(r"[0-9a-f]{64}", sha) or not (0 < size <= BOARD_MAX_BYTES):
+        raise ValueError("bad board image hash/size")
+    return {"url": url, "sha256": sha, "size": size}
+
+
+def board_validate(m):
+    """Cleaned board manifest (same layout as Emblade Starheart's board.json), or ValueError. No scene limit."""
+    if not isinstance(m, dict):
+        raise ValueError("board.json is not an object")
+    v = int(m.get("board_version"))
+    im = m.get("image")
+    if v < 1 or not isinstance(im, dict):
+        raise ValueError("bad board.json")
+    scenes = m.get("scenes")
+    if isinstance(scenes, list) and scenes:
+        if not all(isinstance(x, dict) for x in scenes):
+            raise ValueError("bad scenes list")
+        scenes = [_board_check_entry(x) for x in scenes]
+    else:
+        scenes = [_board_check_entry(im)]
+    return {"board_version": v, "updated": str(m.get("updated") or "")[:40], "image": scenes[0], "scenes": scenes}
+
+
+def _board_scene_path(v, i):
+    return os.path.join(board_dir(), "board-%d-%d.jpg" % (v, i))
+
+
+def board_cached_scenes():
+    """(paths, version, updated) of the verified cached published scenes, or ([], 0, "")."""
+    try:
+        d = board_dir()
+        with open(os.path.join(d, "board.json"), encoding="utf-8-sig") as f:
+            m = board_validate(json.load(f))
+        v = m["board_version"]
+        out = []
+        for i, sc in enumerate(m["scenes"], 1):
+            p = _board_scene_path(v, i)
+            if os.path.isfile(p) and os.path.getsize(p) == sc["size"]:
+                out.append(p)
+            else:
+                break
+        if out and len(out) == len(m["scenes"]):
+            return out, v, m["updated"]
+    except Exception:
+        pass
+    return [], 0, ""
+
+
+def board_stamp():
+    try:
+        return os.stat(os.path.join(board_dir(), "board.json")).st_mtime_ns
+    except OSError:
+        return 0
+
+
+def _board_http_get(url, timeout):
+    req = Request(url, headers={"User-Agent": BOARD_USER_AGENT, "Cache-Control": "no-cache"})
+    with urlopen(req, timeout=timeout, context=ssl.create_default_context()) as r:
+        return r.read(BOARD_MAX_BYTES + 1)
+
+
+def _board_install(blobs, manifest):
+    d = board_dir()
+    v = manifest["board_version"]
+    for i, b in enumerate(blobs, 1):
+        p = _board_scene_path(v, i)
+        with open(p + ".tmp", "wb") as f:
+            f.write(b)
+        os.replace(p + ".tmp", p)
+    with open(os.path.join(d, "board.json.tmp"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f)
+    os.replace(os.path.join(d, "board.json.tmp"), os.path.join(d, "board.json"))
+    for n in os.listdir(d):
+        mm = re.match(r"^board-(\d+)-(\d+)\.jpg$", n)
+        if mm and int(mm.group(1)) != v:
+            try:
+                os.remove(os.path.join(d, n))
+            except OSError:
+                pass
+
+
+def board_sync(timeout=15):
+    """Fetch board.json from GitHub and, when newer than the cache, every scene (size + sha256 + real image).
+    Returns 'updated' | 'current' | 'none'. Raises on network trouble (caller keeps what it shows)."""
+    try:
+        raw = _board_http_get(BOARD_MANIFEST_URL + "?t=%d" % int(time.time()), timeout)
+    except Exception as e:
+        if getattr(e, "code", None) == 404:
+            return "none"                      # nothing published yet: the 7 bundled slides stay
+        raise
+    m = board_validate(json.loads(raw.decode("utf-8")))
+    have = board_cached_scenes()
+    if have[0] and have[1] >= m["board_version"]:
+        return "current"
+    from PIL import Image
+    blobs = []
+    for sc in m["scenes"]:
+        data = _board_http_get(sc["url"], max(timeout, 60))
+        if len(data) != sc["size"] or _board_sha(data) != sc["sha256"]:
+            raise ValueError("board picture failed its size/sha256 check")
+        with Image.open(io.BytesIO(data)) as im:
+            im.verify()
+        blobs.append(data)
+    _board_install(blobs, m)
+    return "updated"
+
+
+def bundled_scene_paths():
+    """The existing 7-slide main deck: the initial scenes and the fallback when nothing is published."""
+    return [slide_path(i) for i in range(1, BUNDLED_SLIDE_COUNT + 1)]
+
+
+# ---- owner side (same approach as Emblade Starheart owner mode: owner.json + GitHub CLI signed in as Teobokki) ----
+def _board_owner_config():
+    if os.environ.get("AOC_OWNER_OFF"):
+        return None
+    local = os.environ.get("LOCALAPPDATA")
+    if not local:
+        home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+        local = os.path.join(home, "AppData", "Local")
+    for d in (os.path.join(local, "AGE OF CHICS"), os.path.join(local, "Emblade Starheart")):
+        try:
+            with open(os.path.join(d, "owner.json"), encoding="utf-8-sig") as f:
+                cfg = json.load(f)
+        except Exception:
+            continue
+        if isinstance(cfg, dict) and cfg.get("owner") is True and str(cfg.get("publisher") or BOARD_PUBLISHER) == BOARD_PUBLISHER:
+            return cfg
+    return None
+
+
+def _board_gh_exe():
+    for p in (shutil.which("gh"),
+              os.path.join(os.environ.get("ProgramFiles", "C:\\Program Files"), "GitHub CLI", "gh.exe"),
+              os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "GitHub CLI", "gh.exe")):
+        if p and os.path.isfile(p):
+            return p
+    return "gh"
+
+
+def _board_gh(args, **kw):
+    return subprocess.run([_board_gh_exe()] + args, capture_output=True, timeout=kw.pop("timeout", 300),
+                          **_BOARD_NOWIN, **kw)
+
+
+def board_owner_ready():
+    """True only on the owner's PC: owner.json present AND gh signed in as Teobokki. Never raises."""
+    try:
+        if _board_owner_config() is None:
+            return False
+        r = _board_gh(["api", "user", "--jq", ".login"], timeout=30)
+        return r.returncode == 0 and r.stdout.decode("utf-8", "replace").strip() == BOARD_PUBLISHER
+    except BaseException:
+        return False
+
+
+def _board_draft_dir():
+    d = os.path.join(deck_io.app_data_dir(), "owner", "board-draft")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def board_load_draft():
+    d = _board_draft_dir()
+    try:
+        with open(os.path.join(d, "draft.json"), encoding="utf-8-sig") as f:
+            j = json.load(f)
+        out = []
+        for it in j.get("scenes", []):
+            p = os.path.join(d, it["file"])
+            if os.path.isfile(p):
+                out.append((p, it.get("source") or it["file"]))
+        return out
+    except Exception:
+        return None
+
+
+def board_save_draft(scenes):
+    """scenes: [(path, source_name)]. Copies live in %LOCALAPPDATA%\\AGE OF CHICS\\owner\\board-draft."""
+    d = _board_draft_dir()
+    tmp = os.path.join(d, "_new")
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp, exist_ok=True)
+    items = []
+    for i, (p, src) in enumerate(scenes, 1):
+        name = "scene-%d%s" % (i, os.path.splitext(p)[1].lower() or ".jpg")
+        shutil.copyfile(p, os.path.join(tmp, name))
+        items.append({"file": name, "source": src})
+    for n in os.listdir(d):
+        if n.startswith("scene-"):
+            os.remove(os.path.join(d, n))
+    for n in os.listdir(tmp):
+        os.replace(os.path.join(tmp, n), os.path.join(d, n))
+    shutil.rmtree(tmp, ignore_errors=True)
+    with open(os.path.join(d, "draft.json.tmp"), "w", encoding="utf-8") as f:
+        json.dump({"scenes": items}, f)
+    os.replace(os.path.join(d, "draft.json.tmp"), os.path.join(d, "draft.json"))
+    return board_load_draft()
+
+
+BOARD_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
+
+
+def board_check_image(path):
+    if not str(path).lower().endswith(BOARD_IMAGE_EXTS):
+        raise ValueError("%s is not a picture file" % os.path.basename(path))
+    if os.path.getsize(path) > 40 * 1024 * 1024:
+        raise ValueError("%s is too large" % os.path.basename(path))
+    from PIL import Image
+    with Image.open(path) as im:
+        im.verify()
+
+
+def board_encode_jpeg(path, max_side=BOARD_MAX_SIDE):
+    """Re-encode any picture as a metadata-free RGB JPEG whose longest side is <= max_side."""
+    from PIL import Image, ImageOps
+    with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im)
+        if im.mode in ("RGBA", "LA", "P"):
+            im = im.convert("RGBA")
+            bg = Image.new("RGB", im.size, (0, 0, 0))
+            bg.paste(im, mask=im.split()[-1])
+            im = bg
+        else:
+            im = im.convert("RGB")
+        if max(im.size) > max_side:
+            im.thumbnail((max_side, max_side), Image.LANCZOS)
+        clean = Image.new("RGB", im.size)
+        clean.paste(im)
+        buf = io.BytesIO()
+        clean.save(buf, "JPEG", quality=90, optimize=True)
+        return buf.getvalue(), clean.size
+
+
+def _board_gh_json(path):
+    r = _board_gh(["api", path])
+    if r.returncode != 0:
+        return None
+    return json.loads(r.stdout.decode("utf-8"))
+
+
+def board_remote_version():
+    r = _board_gh(["api", "repos/%s/contents/board.json" % REPO, "-H", "Accept: application/vnd.github.raw"])
+    if r.returncode != 0:
+        return 0
+    try:
+        return int(json.loads(r.stdout.decode("utf-8")).get("board_version") or 0)
+    except Exception:
+        return 0
+
+
+def _board_put_file(path, data, message, tries=4):
+    last = ""
+    for i in range(tries):
+        meta = _board_gh_json("repos/%s/contents/%s" % (REPO, path))
+        body = {"message": message, "branch": "main", "content": base64.b64encode(data).decode("ascii"),
+                "committer": {"name": "EX Inc.", "email": "exinc@hyperion.local"},
+                "author": {"name": "EX Inc.", "email": "exinc@hyperion.local"}}
+        if meta and meta.get("sha"):
+            body["sha"] = meta["sha"]
+        r = _board_gh(["api", "-X", "PUT", "repos/%s/contents/%s" % (REPO, path), "--input", "-"],
+                      input=json.dumps(body).encode("ascii"))
+        if r.returncode == 0:
+            return
+        last = r.stderr.decode("utf-8", "replace")[:200]
+        time.sleep(2 + 3 * i)
+    raise RuntimeError("could not write %s: %s" % (path, last))
+
+
+def board_publish(image_paths, progress=None, dry_run=False):
+    """Owner: post the scenes (in order, no limit) as board-N release assets + board.json on Teobokki/age-of-chics.
+    Uses the GitHub CLI already signed in on the owner's PC; no secret is stored in the app.
+    Does not touch the HYPERION DIGITAL EX store. Returns the new board version."""
+    def step(p, m):
+        if progress:
+            progress(p, m)
+    if not image_paths:
+        raise ValueError("Add at least one scene.")
+    step(5, "Preparing the scenes\u2026")
+    enc = [board_encode_jpeg(p) for p in image_paths]
+    version = (board_remote_version() if not dry_run else board_cached_scenes()[1]) + 1
+    scenes = []
+    for i, ((j, (w, h))) in enumerate(enc, 1):
+        scenes.append({"file": "scene-%d.jpg" % i, "sha256": _board_sha(j), "size": len(j), "width": w, "height": h,
+                       "url": "%s%d/scene-%d.jpg" % (BOARD_ASSET_PREFIX, version, i)})
+    manifest = {"board_version": version, "updated": time.strftime("%Y-%m-%d"), "image": scenes[0], "scenes": scenes}
+    if not dry_run:
+        work = os.path.join(deck_io.app_data_dir(), "owner", "board-upload")
+        shutil.rmtree(work, ignore_errors=True)
+        os.makedirs(work, exist_ok=True)
+        files = []
+        for i, (j, _s) in enumerate(enc, 1):
+            fp = os.path.join(work, "scene-%d.jpg" % i)
+            with open(fp, "wb") as f:
+                f.write(j)
+            files.append(fp)
+        tag = "board-%d" % version
+        step(30, "Uploading the scenes\u2026")
+        if _board_gh(["release", "view", tag, "--repo", REPO]).returncode == 0:
+            r = _board_gh(["release", "upload", tag, "--repo", REPO, "--clobber"] + files)
+        else:
+            r = _board_gh(["release", "create", tag, "--repo", REPO, "--title", "AGE OF CHICS\u2122 BY HYPERION board %d" % version,
+                           "--notes", "Scene board %d: %d scene(s), shown after START in AGE OF CHICS\u2122 BY HYPERION." % (version, len(files)),
+                           "--latest=false"] + files)
+        if r.returncode != 0:
+            raise RuntimeError("upload failed: " + r.stderr.decode("utf-8", "replace")[:200])
+        step(70, "Publishing the board\u2026")
+        _board_put_file("board.json", (json.dumps(manifest, indent=1) + "\n").encode("ascii"),
+                        "board.json: board %d (%d scenes)" % (version, len(files)))
+        shutil.rmtree(work, ignore_errors=True)
+    _board_install([j for j, _s in enc], manifest)
+    step(100, "Done")
+    return version
+
+
+def _round_pixmap(pm, radius):
+    from PySide6.QtGui import QPainterPath
+    out = QPixmap(pm.size())
+    out.fill(Qt.transparent)
+    p = QPainter(out)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    path = QPainterPath()
+    path.addRoundedRect(0, 0, pm.width(), pm.height(), radius, radius)
+    p.setClipPath(path)
+    p.drawPixmap(0, 0, pm)
+    p.end()
+    return out
+
+
+class BoardView(QWidget):
+    """The image board: the current scene shown whole (never cropped) in a rounded frame, with small
+    previous/next arrows at the sides and a small "1 / N" pill when there is more than one scene."""
+    prev = Signal()
+    next = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.pm = None
+        self.owner = False
+        self.pos = (1, 1)
+        self.setMinimumSize(360, 220)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        css = ("QPushButton { background: rgba(10,10,12,150); color: %s; border: 1px solid rgba(255,255,255,40);"
+               " border-radius: 19px; font-size: 20px; padding: 0; min-width: 38px; max-width: 38px;"
+               " min-height: 38px; max-height: 38px; }"
+               "QPushButton:hover { background: rgba(245,168,4,190); color: #000000; border-color: %s; }" % (TXT, ACC))
+        self.btn_prev = QPushButton("\u2039", self)
+        self.btn_next = QPushButton("\u203a", self)
+        for bt, sig, tip in ((self.btn_prev, self.prev, "Previous scene (Left)"), (self.btn_next, self.next, "Next scene (Right)")):
+            bt.setStyleSheet(css)
+            bt.setCursor(Qt.PointingHandCursor)
+            bt.setToolTip(tip)
+            bt.setFocusPolicy(Qt.NoFocus)
+            bt.clicked.connect(sig.emit)
+            bt.hide()
+        self.badge = QLabel("", self)
+        self.badge.setStyleSheet("QLabel { background: rgba(10,10,12,150); color: %s; border-radius: 11px;"
+                                 " padding: 2px 10px; font-size: 12px; font-weight: 700; }" % TXT)
+        self.badge.hide()
+
+    def set_picture(self, path):
+        pm = QPixmap(path) if path else QPixmap()
+        self.pm = pm if not pm.isNull() else None
+        self.update()
+
+    def set_owner(self, on):
+        self.owner = bool(on)
+        self.update()
+
+    def set_position(self, i, n):
+        self.pos = (i, n)
+        many = n > 1
+        self.btn_prev.setVisible(many)
+        self.btn_next.setVisible(many)
+        self.badge.setVisible(many)
+        self.badge.setText("%d / %d" % (i, n))
+        self.badge.adjustSize()
+        self._place()
+
+    def _place(self):
+        y = (self.height() - self.btn_prev.height()) // 2
+        self.btn_prev.move(14, y)
+        self.btn_next.move(self.width() - self.btn_next.width() - 14, y)
+        self.badge.move((self.width() - self.badge.width()) // 2, self.height() - self.badge.height() - 14)
+        self.btn_prev.raise_()
+        self.btn_next.raise_()
+        self.badge.raise_()
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        self._place()
+
+    def paintEvent(self, ev):
+        from PySide6.QtGui import QPainterPath, QPen
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        r = self.rect().adjusted(1, 1, -1, -1)
+        path = QPainterPath()
+        path.addRoundedRect(r, 16, 16)
+        p.fillPath(path, QColor(PANEL))
+        if self.pm is not None:
+            inner = r.adjusted(8, 8, -8, -8)
+            sc = self.pm.scaled(inner.size() * self.devicePixelRatioF(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            sc.setDevicePixelRatio(self.devicePixelRatioF())
+            w, h = sc.width() / self.devicePixelRatioF(), sc.height() / self.devicePixelRatioF()
+            x, y = inner.x() + (inner.width() - w) / 2, inner.y() + (inner.height() - h) / 2
+            clip = QPainterPath()
+            clip.addRoundedRect(x, y, w, h, 10, 10)
+            p.setClipPath(clip)
+            p.drawPixmap(int(x), int(y), sc)
+            p.setClipping(False)
+        else:
+            p.setPen(QColor(MUT))
+            f = p.font()
+            f.setPointSize(11)
+            p.setFont(f)
+            msg = ("No scenes yet. Use + ADD SCENE below to add a picture from your Downloads"
+                   if self.owner else "Nothing on the board yet")
+            p.drawText(r, Qt.AlignCenter, msg)
+        p.setClipping(False)
+        p.setPen(QPen(QColor(BORDER), 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(path)
+        p.end()
+
+
+class SceneThumb(QLabel):
+    """One small scene thumbnail in the owner's strip; click to show that scene."""
+    picked = Signal(int)
+
+    def __init__(self, i, path, current, parent=None):
+        super().__init__(parent)
+        self.i = i
+        self.setFixedSize(84, 50)
+        self.setAlignment(Qt.AlignCenter)
+        self.setCursor(Qt.PointingHandCursor)
+        pm = QPixmap(path)
+        if not pm.isNull():
+            self.setPixmap(_round_pixmap(pm.scaled(80, 46, Qt.KeepAspectRatio, Qt.SmoothTransformation), 6))
+        self.setStyleSheet("QLabel { border: 2px solid %s; border-radius: 8px; background: %s; }"
+                           % (ACC if current else BORDER, PANEL))
+        self.setToolTip("Scene %d" % (i + 1))
+
+    def mouseReleaseEvent(self, ev):
+        if ev.button() == Qt.LeftButton:
+            self.picked.emit(self.i)
+
+
+class BoardPage(QWidget):
+    """Scene board opened by START: the image board with scene navigation and a fullscreen button for everyone.
+    The owner also gets a scene strip and the owner-only scene controls."""
+    add_scene = Signal()
+    replace_scene = Signal()
+    delete_scene = Signal()
+    move_left = Signal()
+    move_right = Signal()
+    publish = Signal()
+    scene_picked = Signal(int)
+    fullscreen = Signal()
+    prev_scene = Signal()
+    next_scene = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("home")
+        self.owner = False
+        v = QVBoxLayout(self)
+        v.setContentsMargins(40, 18, 40, 18)
+        v.setSpacing(0)
+        kicker = QLabel("EX PRESENTS")
+        kicker.setObjectName("kicker")
+        kicker.setAlignment(Qt.AlignCenter)
+        v.addWidget(kicker)
+        v.addSpacing(6)
+        hero = QLabel(APP)
+        hero.setObjectName("hero")
+        hero.setAlignment(Qt.AlignCenter)
+        v.addWidget(hero)
+        v.addSpacing(14)
+        self.board = BoardView()
+        self.board.prev.connect(self.prev_scene.emit)
+        self.board.next.connect(self.next_scene.emit)
+        v.addWidget(self.board, 1)
+        v.addSpacing(8)
+        self.caption = QLabel("")
+        self.caption.setObjectName("muted")
+        self.caption.setAlignment(Qt.AlignCenter)
+        v.addWidget(self.caption)
+        v.addSpacing(8)
+        fs_row = QHBoxLayout()
+        fs_row.addStretch(1)
+        self.btn_fullscreen = QPushButton(APP + " FULLSCREEN MODE")
+        self.btn_fullscreen.setObjectName("accent")
+        self.btn_fullscreen.setCursor(Qt.PointingHandCursor)
+        self.btn_fullscreen.setToolTip("Show the board scenes fullscreen (Esc to leave)")
+        self.btn_fullscreen.clicked.connect(self.fullscreen.emit)
+        fs_row.addWidget(self.btn_fullscreen)
+        fs_row.addStretch(1)
+        v.addLayout(fs_row)
+        self.editor = QWidget()
+        ev = QVBoxLayout(self.editor)
+        ev.setContentsMargins(0, 6, 0, 0)
+        ev.setSpacing(6)
+        self.strip_area = QScrollArea()
+        self.strip_area.setObjectName("scenestrip")
+        self.strip_area.setWidgetResizable(True)
+        self.strip_area.setFrameShape(QFrame.NoFrame)
+        self.strip_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.strip_area.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.strip_area.setFixedHeight(62)
+        self.strip_area.setStyleSheet("QScrollArea#scenestrip, QScrollArea#scenestrip > QWidget > QWidget { background: transparent; }"
+                                      "QScrollBar:horizontal { height: 8px; background: transparent; margin: 0; }"
+                                      "QScrollBar::handle:horizontal { background: %s; border-radius: 4px; min-width: 40px; }"
+                                      "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }"
+                                      "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }" % BORDER)
+        inner = QWidget()
+        strip = QHBoxLayout(inner)
+        strip.setContentsMargins(0, 0, 0, 0)
+        strip.setSpacing(8)
+        strip.addStretch(1)
+        self.strip = strip
+        self.thumbs = []
+        strip.addStretch(1)
+        self.strip_area.setWidget(inner)
+        ev.addWidget(self.strip_area)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addStretch(1)
+        self.btn_add = QPushButton("+ ADD SCENE")
+        self.btn_add.setToolTip("Add a scene with a picture from your Downloads")
+        self.btn_replace = QPushButton("Replace")
+        self.btn_replace.setToolTip("Replace the picture of the scene shown")
+        self.btn_delete = QPushButton("Delete")
+        self.btn_delete.setToolTip("Delete the scene shown")
+        self.btn_ml = QPushButton("\u25c0 Move")
+        self.btn_ml.setToolTip("Move the scene shown one place to the left")
+        self.btn_mr = QPushButton("Move \u25b6")
+        self.btn_mr.setToolTip("Move the scene shown one place to the right")
+        self.btn_publish = QPushButton(BOARD_PUBLISH_LABEL)
+        self.btn_publish.setObjectName("accent")
+        self.btn_publish.setCursor(Qt.PointingHandCursor)
+        self.btn_publish.setToolTip("Publish all scenes for everyone with AGE OF CHICS\u2122 BY HYPERION")
+        self.btn_publish.clicked.connect(self.publish.emit)
+        self.btn_publish.clicked.connect(lambda: self.dev_popup.hide())
+        self.dev_popup = QFrame(self, Qt.Popup)
+        self.dev_popup.setObjectName("devpopup")
+        self.dev_popup.setStyleSheet("QFrame#devpopup { background: %s; border: 1px solid %s; border-radius: 14px; }" % (PANEL, BORDER))
+        dp = QHBoxLayout(self.dev_popup)
+        dp.setContentsMargins(8, 8, 8, 8)
+        dp.setSpacing(8)
+        self.btn_replace.setObjectName("flat")
+        self.btn_replace.setCursor(Qt.PointingHandCursor)
+        self.btn_replace.clicked.connect(self.replace_scene.emit)
+        self.btn_replace.clicked.connect(lambda: self.dev_popup.hide())
+        dp.addWidget(self.btn_replace)
+        self.btn_delete.setObjectName("flat")
+        self.btn_delete.setCursor(Qt.PointingHandCursor)
+        self.btn_delete.clicked.connect(self.delete_scene.emit)
+        self.btn_delete.clicked.connect(lambda: self.dev_popup.hide())
+        dp.addWidget(self.btn_delete)
+        dp.addWidget(self.btn_publish)
+        self.btn_dev = QPushButton("EX DEV ONLY CONTROLS")
+        self.btn_dev.setObjectName("flat")
+        self.btn_dev.setCursor(Qt.PointingHandCursor)
+        self.btn_dev.setToolTip("Show Replace, Delete and " + BOARD_PUBLISH_LABEL)
+        self.btn_dev.clicked.connect(self.toggle_dev_popup)
+        for bt, sig in ((self.btn_add, self.add_scene), (self.btn_ml, self.move_left),
+                        (self.btn_mr, self.move_right), (self.btn_dev, None)):
+            if bt.objectName() != "accent":
+                bt.setObjectName("flat")
+            bt.setCursor(Qt.PointingHandCursor)
+            if sig is not None:
+                bt.clicked.connect(sig.emit)
+            row.addWidget(bt)
+        self.lbl_max = QLabel("")
+        self.lbl_max.setObjectName("muted")
+        row.addWidget(self.lbl_max)
+        row.addStretch(1)
+        ev.addLayout(row)
+        self.editor.hide()
+        v.addWidget(self.editor)
+        v.addSpacing(8)
+        foot = QLabel(COPYRIGHT)
+        foot.setObjectName("foot")
+        foot.setAlignment(Qt.AlignCenter)
+        v.addWidget(foot)
+
+    def toggle_dev_popup(self):
+        if self.dev_popup.isVisible():
+            self.dev_popup.hide()
+            return
+        self.dev_popup.adjustSize()
+        g = self.btn_dev.mapToGlobal(self.btn_dev.rect().topLeft())
+        x = g.x() + (self.btn_dev.width() - self.dev_popup.width()) // 2
+        self.dev_popup.move(x, g.y() - self.dev_popup.height() - 6)
+        self.dev_popup.show()
+
+    def set_owner(self, on):
+        self.owner = bool(on)
+        self.board.set_owner(on)
+        self.editor.setVisible(self.owner)
+
+    def set_scenes(self, paths, index, updated="", dirty=False, published=True):
+        n = len(paths)
+        index = max(0, min(index, n - 1)) if n else 0
+        self.board.set_picture(paths[index] if n else None)
+        self.board.set_position(index + 1, n)
+        txt = ("Posted %s" % updated) if (n and updated and published) else ""
+        if self.owner:
+            txt = "Scene %d of %d%s" % (index + 1, n, "  \u00b7  not published yet" if dirty else "") if n else ""
+        self.caption.setText(txt)
+        if self.owner:
+            self._fill_strip(paths, index)
+            self.btn_add.setVisible(True)
+            self.lbl_max.setText("%d scene%s" % (n, "" if n == 1 else "s"))
+            self.lbl_max.setVisible(n > 0)
+            self.btn_replace.setEnabled(n > 0)
+            self.btn_delete.setEnabled(n > 0)
+            self.btn_ml.setEnabled(index > 0)
+            self.btn_mr.setEnabled(n > 0 and index < n - 1)
+            self.btn_publish.setEnabled(dirty)
+            if not dirty:
+                self.dev_popup.hide()
+
+    def _fill_strip(self, paths, index):
+        while self.strip.count():
+            it = self.strip.takeAt(0)
+            if it.widget() is not None:
+                it.widget().hide()
+                it.widget().deleteLater()
+        self.strip.addStretch(1)
+        self.thumbs = []
+        for i, p in enumerate(paths):
+            t = SceneThumb(i, p, i == index, self.strip_area.widget())
+            t.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+            t.picked.connect(self.scene_picked.emit)
+            self.strip.addWidget(t)
+            self.thumbs.append(t)
+        self.strip.addStretch(1)
+        inner = self.strip.parentWidget()
+        n_t = len(self.thumbs)
+        inner.setMinimumWidth(n_t * 84 + max(0, n_t - 1) * self.strip.spacing() + 4)
+        if self.thumbs and 0 <= index < len(self.thumbs):
+            QTimer.singleShot(0, lambda t=self.thumbs[index]: self.strip_area.ensureWidgetVisible(t, 24, 0))
+# ==== end 2.7.0 board ====
+
+
 class HomePage(QWidget):
     start = Signal()
     zvr = Signal()
@@ -832,6 +1510,33 @@ class Main(QMainWindow):
         self.teaser.back.connect(self.show_home)
         self.stack.addWidget(self.teaser)
 
+        # 2.7.0: Emblade Starheart-style scene board (stack index 3), opened by START
+        self.board_page = BoardPage()
+        bp = self.board_page
+        bp.prev_scene.connect(lambda: self.scene_step(-1))
+        bp.next_scene.connect(lambda: self.scene_step(1))
+        bp.add_scene.connect(self.add_scene)
+        bp.replace_scene.connect(self.replace_scene)
+        bp.delete_scene.connect(self.delete_scene)
+        bp.move_left.connect(lambda: self.move_scene(-1))
+        bp.move_right.connect(lambda: self.move_scene(1))
+        bp.publish.connect(self.publish_scenes)
+        bp.scene_picked.connect(self.pick_scene)
+        bp.fullscreen.connect(self.fullscreen_board)
+        self.stack.addWidget(bp)
+        self.board_present_win = None
+        self.scene_i = 0
+        self.pub_scenes, self.pub_version, self.pub_updated = [], 0, ""
+        self.draft = None             # owner: [(path, source name)] being edited, None = show the published scenes
+        self.draft_dirty = False
+        self._owner_ok = False
+        self._board_stamp = -1
+        self._board_thread = None
+        self._board_at = 0.0
+        self._owner_thread = None
+        self._owner_res = None
+        self._owner_at = 0.0
+
         self._build_menus()
         self.status = QStatusBar()
         self.setStatusBar(self.status)
@@ -862,7 +1567,7 @@ class Main(QMainWindow):
 
         self.show_home()
         self._refresh()
-
+        self._init_board()             # 2.7.0
     def _build_menus(self):
         mb = self.menuBar()
         f = mb.addMenu("File")
@@ -877,6 +1582,7 @@ class Main(QMainWindow):
         v = mb.addMenu("View")
         v.addAction("Home", self.show_home)
         v.addAction("Slides", self.show_slides)
+        self.act_board = v.addAction("Scene board", self.show_board)          # 2.7.0
         v.addAction("Present\tF5", self.start_present)
         v.addSeparator()
         v.addAction("Previous slide\tLeft", self.prev_slide)
@@ -888,6 +1594,17 @@ class Main(QMainWindow):
     def _esc(self):
         if self.stack.currentIndex() != 0:
             self.show_home()
+
+    def _on_board(self):
+        return self.stack.currentIndex() == 3
+
+    def show_board(self):
+        """2.7.0: the Emblade Starheart-style scene board."""
+        self.stack.setCurrentIndex(3)
+        self.btn_home.setEnabled(True)
+        self._show_scenes()
+        self.status.showMessage("Scene %d of %d  \u00b7  %s" % (self.scene_i + 1, len(self._scene_paths()), COPYRIGHT)
+                                if self._scene_paths() else COPYRIGHT)
 
     def show_home(self):
         self.stack.setCurrentIndex(0)
@@ -905,10 +1622,10 @@ class Main(QMainWindow):
         self._refresh()
 
     def start_base(self):
-        # START always plays the base game deck.
-        if self._dlc:
-            self.load_bundled()
-        self.show_slides()
+        # 2.7.0: START opens the Emblade Starheart-style scene board.
+        # The 7-slide main deck stays available in View > Slides (and as the board's initial/fallback scenes).
+        self.scene_i = 0
+        self.show_board()
 
     def show_dlc(self):
         self.load_dlc()
@@ -1110,6 +1827,12 @@ class Main(QMainWindow):
             self.status.showMessage("Reloaded bundled deck  \u00b7  " + COPYRIGHT)
 
     def goto_slide(self, n):
+        if self._on_board():           # 2.7.0: Home / End jump to the first / last board scene
+            cnt = len(self._scene_paths())
+            if cnt:
+                self.scene_i = 0 if int(n) <= 1 else cnt - 1
+                self._show_scenes()
+            return
         n = max(1, min(self.slide_count(), int(n)))
         self.index = n
         if self.stack.currentIndex() != 1:
@@ -1118,6 +1841,9 @@ class Main(QMainWindow):
             self._refresh()
 
     def next_slide(self):
+        if self._on_board():
+            self.scene_step(1)         # 2.7.0: Right / Space / PageDown flip through the board scenes
+            return
         if self.stack.currentIndex() != 1:
             return
         if self.index < self.slide_count():
@@ -1125,6 +1851,9 @@ class Main(QMainWindow):
             self._refresh()
 
     def prev_slide(self):
+        if self._on_board():
+            self.scene_step(-1)        # 2.7.0: Left / PageUp flip back through the board scenes
+            return
         if self.stack.currentIndex() != 1:
             return
         if self.index > 1:
@@ -1148,6 +1877,9 @@ class Main(QMainWindow):
             )
 
     def start_present(self):
+        if self._on_board():           # 2.7.0: F5 / View > Present on the board = board fullscreen mode
+            self.fullscreen_board()
+            return
         if self.present_win is not None:
             self.present_win.index = self.index
             self.present_win._apply()
@@ -1273,9 +2005,296 @@ class Main(QMainWindow):
             QMessageBox.information(self, APP, "You have the latest version (%s)." % APP_VERSION)
         self.status.showMessage(COPYRIGHT)
 
+    # ---- 2.7.0 scene board (ported from Emblade Starheart) ---------------------------------------
+    def _init_board(self):
+        """Load cached published scenes (or the 7 bundled slides) and start background sync + owner check."""
+        self._refresh_board()
+        self._board_timer = QTimer(self)
+        self._board_timer.setInterval(5000)
+        self._board_timer.timeout.connect(self._board_tick)
+        self._board_timer.start()
+
+    def _board_tick(self):
+        try:
+            self._refresh_board()
+            self._poll_owner_ready()
+        except Exception:
+            pass
+
+    def _load_draft(self):
+        self.draft = board_load_draft()
+
+    def _set_owner(self, on):
+        self._owner_ok = bool(on)
+        self.board_page.set_owner(on)
+        if on:
+            self._load_draft()
+        self._show_scenes()
+
+    def _poll_owner_ready(self):
+        """Show the owner controls only when owner.json exists AND gh is signed in as Teobokki."""
+        t = self._owner_thread
+        if t is not None and not t.is_alive():
+            self._owner_thread = None
+            res = self._owner_res
+            if res is not None and res[0] != self._owner_ok:
+                self._set_owner(res[0])
+            self._owner_at = time.time()
+        if self._owner_thread is None and time.time() - self._owner_at > (30 if not self._owner_ok else 180):
+            self._owner_res = [False]
+
+            def chk(r=self._owner_res):
+                r[0] = board_owner_ready()
+            self._owner_thread = threading.Thread(target=chk, daemon=True)
+            self._owner_thread.start()
+
+    def _owner_editing(self):
+        return self._owner_ok and self.draft is not None
+
+    def _published_paths(self):
+        return list(self.pub_scenes) if self.pub_scenes else bundled_scene_paths()
+
+    def _scene_paths(self):
+        if self._owner_editing():
+            return [p for p, _s in self.draft]
+        return self._published_paths()
+
+    def _show_scenes(self):
+        paths = self._scene_paths()
+        self.scene_i = max(0, min(self.scene_i, len(paths) - 1)) if paths else 0
+        dirty = self._owner_editing() and (self.draft_dirty or self._draft_differs())
+        editing = self._owner_editing()
+        self.board_page.set_scenes(paths, self.scene_i, self.pub_updated if not editing else "", dirty,
+                                   published=bool(self.pub_scenes))
+        if self._on_board():
+            self.status.showMessage("Scene %d of %d  \\u00b7  %s" % (self.scene_i + 1, len(paths), COPYRIGHT)
+                                    if paths else COPYRIGHT)
+
+    def _draft_differs(self):
+        try:
+            a = [hashlib.sha256(board_encode_jpeg(p)[0]).hexdigest() for p, _s in self.draft]
+            ref = self._published_paths()
+            if self.pub_scenes:
+                b = [hashlib.sha256(open(p, "rb").read()).hexdigest() for p in ref]
+            else:
+                b = [hashlib.sha256(board_encode_jpeg(p)[0]).hexdigest() for p in ref]
+            return a != b
+        except Exception:
+            return True
+
+    def _save_draft(self):
+        try:
+            saved = board_save_draft(self.draft)
+            if saved is not None:
+                self.draft = saved
+        except Exception:
+            pass
+
+    def _start_draft(self):
+        if self.draft is None:
+            self.draft = [(p, os.path.basename(p)) for p in self._published_paths()]
+
+    def scene_step(self, d):
+        n = len(self._scene_paths())
+        if n > 1:
+            self.scene_i = (self.scene_i + d) % n
+            self._show_scenes()
+
+    def pick_scene(self, i):
+        self.scene_i = i
+        self._show_scenes()
+
+    def _board_notify(self, text):
+        m = QMessageBox(self)
+        m.setWindowTitle(APP)
+        m.setWindowIcon(load_app_icon())
+        m.setText(text)
+        m.exec()
+
+    def _board_ask(self, text, yes, no="Cancel"):
+        m = QMessageBox(self)
+        m.setWindowTitle(APP)
+        m.setWindowIcon(load_app_icon())
+        m.setText(text)
+        by = m.addButton(yes, QMessageBox.AcceptRole)
+        m.addButton(no, QMessageBox.RejectRole)
+        m.exec()
+        return m.clickedButton() is by
+
+    def _choose_picture(self, title):
+        path, _ = QFileDialog.getOpenFileName(self, title, downloads_dir(),
+                                              "Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;All files (*.*)")
+        if not path:
+            return None
+        try:
+            board_check_image(path)
+        except Exception as e:
+            self._board_notify("That file can't be used: %s" % e)
+            return None
+        return path
+
+    def add_scene(self):
+        if not self._owner_ok:
+            return
+        self._start_draft()
+        path = self._choose_picture("Add a scene: choose a picture")
+        if not path:
+            return
+        self.draft.append((path, os.path.basename(path)))
+        self.scene_i = len(self.draft) - 1
+        self.draft_dirty = True
+        self._save_draft()
+        self._show_scenes()
+
+    def replace_scene(self):
+        if not self._owner_ok:
+            return
+        self._start_draft()
+        if not self.draft:
+            return
+        path = self._choose_picture("Replace scene %d: choose a picture" % (self.scene_i + 1))
+        if not path:
+            return
+        self.draft[self.scene_i] = (path, os.path.basename(path))
+        self.draft_dirty = True
+        self._save_draft()
+        self._show_scenes()
+
+    def delete_scene(self):
+        if not self._owner_ok:
+            return
+        self._start_draft()
+        if not self.draft:
+            return
+        if not self._board_ask("Delete scene %d?\n\nNothing changes for players until you publish." % (self.scene_i + 1),
+                               "Delete"):
+            return
+        del self.draft[self.scene_i]
+        self.scene_i = max(0, min(self.scene_i, len(self.draft) - 1))
+        self.draft_dirty = True
+        self._save_draft()
+        self._show_scenes()
+
+    def move_scene(self, d):
+        if not self._owner_ok:
+            return
+        self._start_draft()
+        j = self.scene_i + d
+        if not self.draft or not (0 <= j < len(self.draft)):
+            return
+        self.draft[self.scene_i], self.draft[j] = self.draft[j], self.draft[self.scene_i]
+        self.scene_i = j
+        self.draft_dirty = True
+        self._save_draft()
+        self._show_scenes()
+
+    def publish_scenes(self):
+        """Owner: publish the whole scene set after one confirm (AOC ADAUGA)."""
+        if not self._owner_ok or not self._owner_editing():
+            return
+        if not self.draft:
+            self._board_notify("Add at least one scene before publishing.")
+            return
+        n = len(self.draft)
+        listing = "\n".join(["%d. %s" % (i, s) for i, (_p, s) in enumerate(self.draft, 1)][:20]
+                            + (["\u2026 and %d more" % (n - 20)] if n > 20 else []))
+        if not self._board_ask("%s: publish %d scene%s on the %s scene board?\n\n%s\n\n"
+                               "Everyone with %s will see them after START." % (
+                                   BOARD_PUBLISH_LABEL, n, "" if n == 1 else "s", APP, listing, APP),
+                               BOARD_PUBLISH_LABEL):
+            return
+        paths = [p for p, _s in self.draft]
+        prog = {"p": 0, "m": "Publishing the scenes\u2026", "done": False, "ok": False, "err": "", "v": 0}
+
+        def work():
+            try:
+                prog["v"] = board_publish(paths, progress=lambda p, m: prog.update(p=p, m=m))
+                prog["ok"] = True
+            except Exception as e:
+                prog["err"] = str(e)
+            prog["done"] = True
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle(APP)
+        dlg.setWindowIcon(load_app_icon())
+        dlg.setModal(True)
+        dlg.setMinimumWidth(420)
+        lay = QVBoxLayout(dlg)
+        lab = QLabel(prog["m"])
+        lab.setWordWrap(True)
+        lay.addWidget(lab)
+        bar = QProgressBar()
+        bar.setRange(0, 100)
+        lay.addWidget(bar)
+        dlg.show()
+        threading.Thread(target=work, daemon=True).start()
+        while not prog["done"]:
+            bar.setValue(int(prog["p"]))
+            lab.setText(prog["m"])
+            QApplication.processEvents()
+            time.sleep(0.1)
+        dlg.close()
+        dlg.deleteLater()
+        if prog["ok"]:
+            self.draft_dirty = False
+            self._board_stamp = -1
+            self._refresh_board()
+            self._board_notify("Published: board %d, %d scene%s. Everyone gets it automatically."
+                               % (prog["v"], n, "" if n == 1 else "s"))
+        else:
+            self._board_notify("Publishing failed: %s" % prog["err"])
+
+    def _refresh_board(self):
+        """Show the cached published scenes; fetch a newer board from GitHub in the background (every 10 minutes)."""
+        st = board_stamp()
+        if st != self._board_stamp:
+            self._board_stamp = st
+            paths, ver, upd = board_cached_scenes()
+            self.pub_scenes, self.pub_version, self.pub_updated = paths, ver, upd
+            self._show_scenes()
+        t = self._board_thread
+        if t is not None and not t.is_alive():
+            self._board_thread = None
+        if self._board_thread is None and time.time() - self._board_at > 600:
+            self._board_at = time.time()
+            self._board_thread = threading.Thread(target=self._board_sync, daemon=True)
+            self._board_thread.start()
+
+    @staticmethod
+    def _board_sync():
+        try:
+            board_sync()
+        except Exception:
+            pass          # offline: the cached scenes (or the 7 bundled slides) stay
+
+    def fullscreen_board(self):
+        """Board fullscreen mode: the board scenes fullscreen in the present window. Esc leaves."""
+        paths = self._scene_paths()
+        pix = [QPixmap(p) for p in paths]
+        pix = [p for p in pix if not p.isNull()]
+        if not pix:
+            return
+        if self.board_present_win is not None:
+            self.board_present_win.close()
+        win = PresentWindow(pix, self.scene_i + 1, self)
+        win.setWindowTitle(APP + " FULLSCREEN MODE")
+        self.board_present_win = win
+
+        def done():
+            self.scene_i = max(0, win.index - 1)
+            self.board_present_win = None
+            self._show_scenes()
+            self.activateWindow()
+
+        win.closed.connect(done)
+        win.showFullScreen()
+        win.activateWindow()
+
     def closeEvent(self, ev):
         if self.present_win is not None:
             self.present_win.close()
+        if self.board_present_win is not None:
+            self.board_present_win.close()
         ev.accept()
 
 
