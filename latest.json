@@ -1,13 +1,13 @@
 {
-  "version": "2.7.0",
-  "url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.0/AGE-OF-CHICS-Setup-2.7.0.exe",
-  "installer_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.0/AGE-OF-CHICS-Setup-2.7.0.exe",
-  "portable_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.0/AGE-OF-CHICS-Portable-2.7.0.exe",
-  "release_url": "https://github.com/Teobokki/age-of-chics/releases/tag/v2.7.0",
-  "sha256": "b0a947c5225a67a105b44895681b50328c03d7a653e57c6d0fc32de5f58c85e6",
-  "size": 54144645,
-  "portable_sha256": "185c3f413f56735a6bee96f2c15062403a02a555fe9ffbde299c132be91a8b31",
-  "portable_size": 64900315,
+  "version": "2.7.1",
+  "url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.1/AGE-OF-CHICS-Setup-2.7.1.exe",
+  "installer_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.1/AGE-OF-CHICS-Setup-2.7.1.exe",
+  "portable_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.1/AGE-OF-CHICS-Portable-2.7.1.exe",
+  "release_url": "https://github.com/Teobokki/age-of-chics/releases/tag/v2.7.1",
+  "sha256": "e2a1ed19725a9e43e880b0ba5cc5333d51c207be1a9e5d3292b52f039fbc04b5",
+  "size": 130503267,
+  "portable_sha256": "6d6bf026b7c77687a5d87664f1951c4b3636b66a2514bacf575fa611ecd5e53f",
+  "portable_size": 141277940,
   "published": "2026-12-24",
-  "notes": "AGE OF CHICS™ BY HYPERION 2.7.0 — START opens the new Emblade Starheart-style scene board: unlimited scenes, online sync, scene navigation and fullscreen mode, plus owner-only EX DEV ONLY CONTROLS. The 7-slide main deck, AOC™ DLC 2026 and debauche lux zvr™ are unchanged."
+  "notes": "AGE OF CHICS™ BY HYPERION 2.7.1 — START now opens the scene board with the 74-slide AGE OF CHICS deck as the default. View > Slides keeps the 7-slide main deck. AOC™ DLC 2026, debauche lux zvr™ and the scene-board features are unchanged."
 }
