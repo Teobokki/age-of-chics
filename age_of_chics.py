@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 import deck_io
 
 APP = "AGE OF CHICS™ BY HYPERION"
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.7.1"
 COPYRIGHT = "\u00a92026 EX Inc./HYPERION DIGITAL \u00a92026"
 REPO = "Teobokki/age-of-chics"
 UPDATE_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
@@ -27,6 +27,7 @@ BUNDLED_SLIDE_COUNT = 7
 SLIDE_COUNT = BUNDLED_SLIDE_COUNT  # bundled default; live count is len(pixmaps)
 DLC_LABEL = "AOC\u2122 DLC 2026"
 DLC_SLIDE_COUNT = 26
+START_SLIDE_COUNT = 74  # 2.7.1: default START scene board deck (AGE OF CHICS.pptx from Downloads)
 DECK_PPTX = "AGE OF CHICS.pptx"
 DECK_PDF = "AGE OF CHICS.pdf"
 ZVR_LABEL = "debauche lux zvr™ JANUARY 12 2027"
@@ -124,6 +125,10 @@ def deck_file(name):
 
 def slide_path(i):
     return deck_file("slide-%d.png" % i)
+
+
+def start_slide_path(i):
+    return res_path("assets", "start", "slide-%d.png" % i)
 
 
 def dlc_slide_path(i):
@@ -751,7 +756,7 @@ def board_sync(timeout=15):
         raw = _board_http_get(BOARD_MANIFEST_URL + "?t=%d" % int(time.time()), timeout)
     except Exception as e:
         if getattr(e, "code", None) == 404:
-            return "none"                      # nothing published yet: the 7 bundled slides stay
+            return "none"                      # nothing published yet: the bundled START deck stays
         raise
     m = board_validate(json.loads(raw.decode("utf-8")))
     have = board_cached_scenes()
@@ -771,8 +776,8 @@ def board_sync(timeout=15):
 
 
 def bundled_scene_paths():
-    """The existing 7-slide main deck: the initial scenes and the fallback when nothing is published."""
-    return [slide_path(i) for i in range(1, BUNDLED_SLIDE_COUNT + 1)]
+    """2.7.1: the 74-slide START deck: the initial scenes and the fallback when nothing is published."""
+    return [start_slide_path(i) for i in range(1, START_SLIDE_COUNT + 1)]
 
 
 # ---- owner side (same approach as Emblade Starheart owner mode: owner.json + GitHub CLI signed in as Teobokki) ----
@@ -1623,7 +1628,8 @@ class Main(QMainWindow):
 
     def start_base(self):
         # 2.7.0: START opens the Emblade Starheart-style scene board.
-        # The 7-slide main deck stays available in View > Slides (and as the board's initial/fallback scenes).
+        # The 7-slide main deck stays available in View > Slides. 2.7.1: the board's initial/fallback scenes
+        # are the 74-slide START deck (assets/start).
         self.scene_i = 0
         self.show_board()
 
@@ -2007,7 +2013,7 @@ class Main(QMainWindow):
 
     # ---- 2.7.0 scene board (ported from Emblade Starheart) ---------------------------------------
     def _init_board(self):
-        """Load cached published scenes (or the 7 bundled slides) and start background sync + owner check."""
+        """Load cached published scenes (or the bundled START deck) and start background sync + owner check."""
         self._refresh_board()
         self._board_timer = QTimer(self)
         self._board_timer.setInterval(5000)
@@ -2265,7 +2271,7 @@ class Main(QMainWindow):
         try:
             board_sync()
         except Exception:
-            pass          # offline: the cached scenes (or the 7 bundled slides) stay
+            pass          # offline: the cached scenes (or the bundled START deck) stay
 
     def fullscreen_board(self):
         """Board fullscreen mode: the board scenes fullscreen in the present window. Esc leaves."""
