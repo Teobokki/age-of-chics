@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 import deck_io
 
 APP = "AGE OF CHICS™ BY HYPERION"
-APP_VERSION = "2.7.2"
+APP_VERSION = "2.7.3"
 COPYRIGHT = "\u00a92026 EX Inc./HYPERION DIGITAL \u00a92026"
 REPO = "Teobokki/age-of-chics"
 UPDATE_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
@@ -800,26 +800,57 @@ def _board_owner_config():
 
 
 def _board_gh_exe():
-    for p in (shutil.which("gh"),
+    """2.7.3: find the GitHub CLI the same way Emblade Starheart owner mode does: the owner tools folder
+    (%LOCALAPPDATA%\\Emblade Starheart\\owner\\tools\\gh\\bin\\gh.exe, or a gh_dir / tools_dir set in owner.json),
+    then gh on PATH or the standard GitHub CLI install folders. Returns None when gh is not installed."""
+    cands = []
+    cfg = _board_owner_config() or {}
+    local = os.environ.get("LOCALAPPDATA") or os.path.join(os.environ.get("USERPROFILE") or os.path.expanduser("~"), "AppData", "Local")
+    if cfg.get("gh_dir"):
+        cands.append(os.path.join(str(cfg["gh_dir"]), "gh.exe"))
+        cands.append(os.path.join(str(cfg["gh_dir"]), "gh"))
+    for base in (os.path.join(local, "Emblade Starheart"), os.path.join(local, "AGE OF CHICS")):
+        tdir = str(cfg.get("tools_dir") or os.path.join(base, "owner", "tools"))
+        cands.append(os.path.join(tdir, "gh", "bin", "gh.exe"))
+        cands.append(os.path.join(base, "owner", "tools", "gh", "bin", "gh.exe"))
+    cands += [shutil.which("gh"),
               os.path.join(os.environ.get("ProgramFiles", "C:\\Program Files"), "GitHub CLI", "gh.exe"),
-              os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "GitHub CLI", "gh.exe")):
+              os.path.join(local, "Programs", "GitHub CLI", "gh.exe")]
+    for p in cands:
         if p and os.path.isfile(p):
             return p
-    return "gh"
+    return None
 
 
 def _board_gh(args, **kw):
-    return subprocess.run([_board_gh_exe()] + args, capture_output=True, timeout=kw.pop("timeout", 300),
+    exe = _board_gh_exe()
+    if not exe:
+        raise FileNotFoundError("GitHub CLI (gh) was not found")
+    return subprocess.run([exe] + args, capture_output=True, timeout=kw.pop("timeout", 300),
                           **_BOARD_NOWIN, **kw)
 
 
-def board_owner_ready():
-    """True only on the owner's PC: owner.json present AND gh signed in as Teobokki. Never raises."""
+def board_publish_auth_problem():
+    """2.7.3: None when publishing can work (gh found and signed in as Teobokki), else a clear message. Never raises."""
     try:
-        if _board_owner_config() is None:
-            return False
+        if _board_gh_exe() is None:
+            return ("The GitHub CLI (gh) was not found on this PC, so %s cannot publish. "
+                    "Your scenes stay saved in your draft." % BOARD_PUBLISH_LABEL)
         r = _board_gh(["api", "user", "--jq", ".login"], timeout=30)
-        return r.returncode == 0 and r.stdout.decode("utf-8", "replace").strip() == BOARD_PUBLISHER
+        who = r.stdout.decode("utf-8", "replace").strip()
+        if r.returncode != 0 or who != BOARD_PUBLISHER:
+            return ("The GitHub CLI (gh) is not signed in as %s, so %s cannot publish. "
+                    "Your scenes stay saved in your draft." % (BOARD_PUBLISHER, BOARD_PUBLISH_LABEL))
+        return None
+    except BaseException as e:
+        return "Could not check the GitHub CLI (gh): %s. Your scenes stay saved in your draft." % e
+
+
+def board_owner_ready():
+    """2.7.3: True on the owner's PC when owner.json has "owner": true. gh is NOT required to show the owner
+    controls (gh is only checked when AOC ADAUGA publishes). Never raises."""
+    try:
+        return _board_owner_config() is not None
     except BaseException:
         return False
 
@@ -1442,6 +1473,15 @@ class BoardPage(QWidget):
         self.btn_fullscreen.setToolTip("Show the board scenes fullscreen (Esc to leave)")
         self.btn_fullscreen.clicked.connect(self.fullscreen.emit)
         fs_row.addWidget(self.btn_fullscreen)
+        # 2.7.3: EX DEV ONLY CONTROLS sits right beside the FULLSCREEN MODE button (owner PC only)
+        self.btn_dev = QPushButton("EX DEV ONLY CONTROLS")
+        self.btn_dev.setObjectName("flat")
+        self.btn_dev.setCursor(Qt.PointingHandCursor)
+        self.btn_dev.setToolTip("Show Replace, Delete, LINK PPTX, UNLINK PPTX and " + BOARD_PUBLISH_LABEL)
+        self.btn_dev.clicked.connect(self.toggle_dev_popup)
+        fs_row.addSpacing(8)
+        fs_row.addWidget(self.btn_dev)
+        self.btn_dev.hide()
         fs_row.addStretch(1)
         v.addLayout(fs_row)
         self.editor = QWidget()
@@ -1524,13 +1564,8 @@ class BoardPage(QWidget):
         self.lbl_pptx = QLabel("")
         self.lbl_pptx.setObjectName("muted")
         dp.addWidget(self.lbl_pptx)
-        self.btn_dev = QPushButton("EX DEV ONLY CONTROLS")
-        self.btn_dev.setObjectName("flat")
-        self.btn_dev.setCursor(Qt.PointingHandCursor)
-        self.btn_dev.setToolTip("Show Replace, Delete and " + BOARD_PUBLISH_LABEL)
-        self.btn_dev.clicked.connect(self.toggle_dev_popup)
         for bt, sig in ((self.btn_add, self.add_scene), (self.btn_ml, self.move_left),
-                        (self.btn_mr, self.move_right), (self.btn_dev, None)):
+                        (self.btn_mr, self.move_right)):
             if bt.objectName() != "accent":
                 bt.setObjectName("flat")
             bt.setCursor(Qt.PointingHandCursor)
@@ -1570,6 +1605,9 @@ class BoardPage(QWidget):
         self.owner = bool(on)
         self.board.set_owner(on)
         self.editor.setVisible(self.owner)
+        self.btn_dev.setVisible(self.owner)      # 2.7.3: beside FULLSCREEN MODE, owner PC only
+        if not self.owner:
+            self.dev_popup.hide()
 
     def set_scenes(self, paths, index, updated="", dirty=False, published=True):
         n = len(paths)
@@ -2358,7 +2396,7 @@ class Main(QMainWindow):
         self._show_scenes()
 
     def _poll_owner_ready(self):
-        """Show the owner controls only when owner.json exists AND gh is signed in as Teobokki."""
+        """2.7.3: show the owner controls when owner.json has "owner": true (gh not required)."""
         t = self._owner_thread
         if t is not None and not t.is_alive():
             self._owner_thread = None
@@ -2532,6 +2570,10 @@ class Main(QMainWindow):
                                "Everyone with %s will see them after START." % (
                                    BOARD_PUBLISH_LABEL, n, "" if n == 1 else "s", APP, listing, APP),
                                BOARD_PUBLISH_LABEL):
+            return
+        problem = board_publish_auth_problem()      # 2.7.3: gh is checked here, not for showing the controls
+        if problem:
+            self._board_notify(problem)
             return
         paths = [p for p, _s in self.draft]
         prog = {"p": 0, "m": "Publishing the scenes\u2026", "done": False, "ok": False, "err": "", "v": 0}
