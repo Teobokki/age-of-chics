@@ -1,0 +1,638 @@
+{
+ "board_version": 1,
+ "updated": "2026-12-26",
+ "image": {
+  "file": "scene-1.jpg",
+  "sha256": "3f0cabfff806c1fb6fda839b1ad89e52b894f0460a715a2bda4f94be0c8af0a9",
+  "size": 58562,
+  "width": 1920,
+  "height": 1079,
+  "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-1.jpg"
+ },
+ "scenes": [
+  {
+   "file": "scene-1.jpg",
+   "sha256": "3f0cabfff806c1fb6fda839b1ad89e52b894f0460a715a2bda4f94be0c8af0a9",
+   "size": 58562,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-1.jpg"
+  },
+  {
+   "file": "scene-2.jpg",
+   "sha256": "32bb41a4eebff83ae4f73b17fbda339a51ed3226938c37fdb5bb78a7c76bfd33",
+   "size": 135641,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-2.jpg"
+  },
+  {
+   "file": "scene-3.jpg",
+   "sha256": "16869a84bd59a4fb323fcf1f92c469b26e50848525e1344d6242e077b0f735dc",
+   "size": 143474,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-3.jpg"
+  },
+  {
+   "file": "scene-4.jpg",
+   "sha256": "87709bbde8539250b88eaed09b3364483be0cc9056b349f427e3d39e66ce926a",
+   "size": 195062,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-4.jpg"
+  },
+  {
+   "file": "scene-5.jpg",
+   "sha256": "af6a78ef477d71ee08fde47342704d51bea9d44a3ca731a34183c1487e5b9175",
+   "size": 206066,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-5.jpg"
+  },
+  {
+   "file": "scene-6.jpg",
+   "sha256": "cfa9fb0f0f7c885912767695d7fdecb3136c098a2ca6fbdccafd187db75c3234",
+   "size": 231988,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-6.jpg"
+  },
+  {
+   "file": "scene-7.jpg",
+   "sha256": "f4250acafb346c4c11c3206a0624e5b1deab0248a68c9c2622fbfd5b0adb9bac",
+   "size": 143448,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-7.jpg"
+  },
+  {
+   "file": "scene-8.jpg",
+   "sha256": "ddd7acc001bb0f9ce9b2f8431578e9dc67b7b0102e0f160a8b95b4cc279e9b7d",
+   "size": 284646,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-8.jpg"
+  },
+  {
+   "file": "scene-9.jpg",
+   "sha256": "2d15a2eea2a07ff9e2a11b93693e3d1fec6dc6dd7b25f0b8cbb2d29a6990bb22",
+   "size": 272104,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-9.jpg"
+  },
+  {
+   "file": "scene-10.jpg",
+   "sha256": "44e5567c8aa4db6cf5cd6f02fd7128260f915d3ce98a52cd8bba5552d95f7c23",
+   "size": 275054,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-10.jpg"
+  },
+  {
+   "file": "scene-11.jpg",
+   "sha256": "e3086d9d1430e186c68f266820bd529249005e9a244a7356cca11885048d7caa",
+   "size": 278436,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-11.jpg"
+  },
+  {
+   "file": "scene-12.jpg",
+   "sha256": "e5b53853f611542f4c728ea607c8eb7b876e4ea6e0703286e07d49af835b96bf",
+   "size": 159796,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-12.jpg"
+  },
+  {
+   "file": "scene-13.jpg",
+   "sha256": "75d8b4fd70ef88fac810595ad34a79e4ebf6fab29ff31bf840aa4b5fdbafad9c",
+   "size": 154862,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-13.jpg"
+  },
+  {
+   "file": "scene-14.jpg",
+   "sha256": "d93493805f4e5d86c059913fe1254a922286830baed15cc579fd1159967e1e46",
+   "size": 160970,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-14.jpg"
+  },
+  {
+   "file": "scene-15.jpg",
+   "sha256": "697e1900fcd936e17a5de5e525934d81185073cff8fcc20d287857a4f7de1dfd",
+   "size": 153591,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-15.jpg"
+  },
+  {
+   "file": "scene-16.jpg",
+   "sha256": "43f7b4009c25a47cad961db3ee4facba160f200afd01c042bf0263ca7f759ca4",
+   "size": 143038,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-16.jpg"
+  },
+  {
+   "file": "scene-17.jpg",
+   "sha256": "60ff4e22f13909419b9cf6cac78a1b03d16f227d48fe2d76483d1172d2203700",
+   "size": 263924,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-17.jpg"
+  },
+  {
+   "file": "scene-18.jpg",
+   "sha256": "fb66ae2197825c341b26001a1b7d046fb83e7bc3c9d3eaa8fabf29048730c04e",
+   "size": 200414,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-18.jpg"
+  },
+  {
+   "file": "scene-19.jpg",
+   "sha256": "f147daf9bc584d3ea549cc4cf531f51560792967cdd142bc82e08c7923546d60",
+   "size": 170807,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-19.jpg"
+  },
+  {
+   "file": "scene-20.jpg",
+   "sha256": "53f7e59b14191a2f2c02f3cf8c9a7fc4075f26f6f642ee47c3b3dfd5c60916d0",
+   "size": 183251,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-20.jpg"
+  },
+  {
+   "file": "scene-21.jpg",
+   "sha256": "6d98310b7710535ef0bd0e62e48190416bcc84c0af379189987e806b4eb2e9ee",
+   "size": 171931,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-21.jpg"
+  },
+  {
+   "file": "scene-22.jpg",
+   "sha256": "65419f009fa4b45ca9e0027a982b5a4c124c3f2d742f9c170822d2198e550e37",
+   "size": 191206,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-22.jpg"
+  },
+  {
+   "file": "scene-23.jpg",
+   "sha256": "51c471e8f66c111ccdb4481881da43e9e191405e82c7407ed0aeb373fd2a7573",
+   "size": 184799,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-23.jpg"
+  },
+  {
+   "file": "scene-24.jpg",
+   "sha256": "3e096d2bdca6bb32fde4e89fecb428312270c4ff072592ca9066c9176a116736",
+   "size": 316753,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-24.jpg"
+  },
+  {
+   "file": "scene-25.jpg",
+   "sha256": "f1406ca3716ec241e7ea48fd04aa3c6b30539dd0ae3269f0e63a85d011e24700",
+   "size": 166751,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-25.jpg"
+  },
+  {
+   "file": "scene-26.jpg",
+   "sha256": "b6e77ef79fc932f920f2daeb3b25d155693057b90e87bc4db8dd7d5aa7fe6d36",
+   "size": 189087,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-26.jpg"
+  },
+  {
+   "file": "scene-27.jpg",
+   "sha256": "1d91322157c1899c9b4ca48764d2c43cbd8c065f25a530f68ed87befdcafb450",
+   "size": 162681,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-27.jpg"
+  },
+  {
+   "file": "scene-28.jpg",
+   "sha256": "2f61c38fa4217562ded8d0370ce51fb0a3b2c7ae439ab28d59a0d4bc1a996fef",
+   "size": 211921,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-28.jpg"
+  },
+  {
+   "file": "scene-29.jpg",
+   "sha256": "2fee34ea9bb1abe59397db7f2fa9a2d330014211155f569a9ab6474ffe56573c",
+   "size": 213622,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-29.jpg"
+  },
+  {
+   "file": "scene-30.jpg",
+   "sha256": "ec656e6fd0d1a599d86d12c137ce08c0f5b03ea8fe82d0872c1238bb23276c16",
+   "size": 203042,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-30.jpg"
+  },
+  {
+   "file": "scene-31.jpg",
+   "sha256": "02e1ba3f4c67a5c679ef340078106807d3f347ced2a1d162efaca5ade62f9534",
+   "size": 213649,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-31.jpg"
+  },
+  {
+   "file": "scene-32.jpg",
+   "sha256": "be4aa3bce420e50431863327bc89368a2618adc651a3d54168e50436d4453ea6",
+   "size": 202690,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-32.jpg"
+  },
+  {
+   "file": "scene-33.jpg",
+   "sha256": "a3a459c70db028d111bbef0f4703d025762b1a9806521d4268eca1771e844f66",
+   "size": 187505,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-33.jpg"
+  },
+  {
+   "file": "scene-34.jpg",
+   "sha256": "6b377a1757b4d30ffe3d6fac19215e9edaa5e4d7e158d7214b06ce996e7ed08e",
+   "size": 182023,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-34.jpg"
+  },
+  {
+   "file": "scene-35.jpg",
+   "sha256": "42bcd01d17b0144059f1a658355dcbd2489bc0c5dc590a430ed0af200ded0177",
+   "size": 229269,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-35.jpg"
+  },
+  {
+   "file": "scene-36.jpg",
+   "sha256": "21bcede40985afaedf20f3651db3f092fa8ff981bdb44e5a656b5280052cba7d",
+   "size": 194864,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-36.jpg"
+  },
+  {
+   "file": "scene-37.jpg",
+   "sha256": "58cd5cc92f4bd600de9a94a1eb553b96a5bfeae64e87bc78d17a0813feade9e2",
+   "size": 224647,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-37.jpg"
+  },
+  {
+   "file": "scene-38.jpg",
+   "sha256": "d31f8dd9ead468d9c61574d57fcc9de5011523a487a10c553f3ad5c91ada0050",
+   "size": 199402,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-38.jpg"
+  },
+  {
+   "file": "scene-39.jpg",
+   "sha256": "c4042556974085623156650c37cdc7a2645d23909dccc20a13032147e570801d",
+   "size": 183219,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-39.jpg"
+  },
+  {
+   "file": "scene-40.jpg",
+   "sha256": "cb5fde646790f28bbafec7fdc6f157cabfb823f9fcd6ae0576bc344396663695",
+   "size": 207290,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-40.jpg"
+  },
+  {
+   "file": "scene-41.jpg",
+   "sha256": "a1fd735e3c4a7ec682e2506d7752949e282a7f32f39acb6a0958772db02d91ed",
+   "size": 183101,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-41.jpg"
+  },
+  {
+   "file": "scene-42.jpg",
+   "sha256": "552df05004a9632df2a4485a46cbcc2707b948985f01ff1b2265386d503bbe94",
+   "size": 368803,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-42.jpg"
+  },
+  {
+   "file": "scene-43.jpg",
+   "sha256": "9bb73412ae6e6655bf06f86c79297f0920b92f34804ed5f8648bec91843f6202",
+   "size": 183930,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-43.jpg"
+  },
+  {
+   "file": "scene-44.jpg",
+   "sha256": "a6b52f75578768e2d0facdf6722221247edae3d8193160b5b59466a2268f4a59",
+   "size": 172136,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-44.jpg"
+  },
+  {
+   "file": "scene-45.jpg",
+   "sha256": "d5f931214f5b320606872c4bb43ce70ee07a03576e833fe40c062a4937779b2f",
+   "size": 196576,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-45.jpg"
+  },
+  {
+   "file": "scene-46.jpg",
+   "sha256": "9c9532e5a013add8b792a0c9ff11ff72fb4540e54411cc2ff75521eb5ba65cb2",
+   "size": 195023,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-46.jpg"
+  },
+  {
+   "file": "scene-47.jpg",
+   "sha256": "774d6347aecefbbbb10237d15835e09053a3b7dfca116a360b20a833e7d3d674",
+   "size": 159271,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-47.jpg"
+  },
+  {
+   "file": "scene-48.jpg",
+   "sha256": "4069d227827bce3f2c1b62ffc585e56fbfb18f634b66516076b281e0f03a7f2c",
+   "size": 178376,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-48.jpg"
+  },
+  {
+   "file": "scene-49.jpg",
+   "sha256": "d2d82ba2da7ec8261c608084415dfbd8c99b6cb7367993b09db4b1cae923cb9f",
+   "size": 191894,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-49.jpg"
+  },
+  {
+   "file": "scene-50.jpg",
+   "sha256": "2f84a011797bf0a4d236484464e01a4ce1a4da3166413bf0821bb861fa59df78",
+   "size": 177806,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-50.jpg"
+  },
+  {
+   "file": "scene-51.jpg",
+   "sha256": "26920ffc3f0ec95282b307dceac1cc697527774127ea6f3c3c33fe5cf5e23319",
+   "size": 184951,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-51.jpg"
+  },
+  {
+   "file": "scene-52.jpg",
+   "sha256": "2b51f7d382841ee60dc17d3dd4b677c39bd7df2f6627b185e4c5e2de7f4ed121",
+   "size": 298625,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-52.jpg"
+  },
+  {
+   "file": "scene-53.jpg",
+   "sha256": "59c79d9bb36ebafe147aff14b6fe2fa7179f273ec6202241e41e7f3fd850048d",
+   "size": 203862,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-53.jpg"
+  },
+  {
+   "file": "scene-54.jpg",
+   "sha256": "eda54714efb0383afc85da02e43cf3eb162f5faea81dae67263c9dfd5bc0edd9",
+   "size": 221970,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-54.jpg"
+  },
+  {
+   "file": "scene-55.jpg",
+   "sha256": "6e7773339b560e82913526c52885ca6b1d5c0444fe6128d0d116193e32cad1a9",
+   "size": 197370,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-55.jpg"
+  },
+  {
+   "file": "scene-56.jpg",
+   "sha256": "a3b53c2090ee8adc11d4f7b7078e0c031aa3e65361e7c773c44ae3f66dc577ff",
+   "size": 207078,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-56.jpg"
+  },
+  {
+   "file": "scene-57.jpg",
+   "sha256": "32aacfed08c9bf9b2076ca012455224f186c2377c70553cf178708836733ebfa",
+   "size": 185598,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-57.jpg"
+  },
+  {
+   "file": "scene-58.jpg",
+   "sha256": "4ca2432446168a493aec3cd1aaeb1f3121f94aa638f465839c713b90af6003e5",
+   "size": 143676,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-58.jpg"
+  },
+  {
+   "file": "scene-59.jpg",
+   "sha256": "919f2490b343a677dd904600b464503f6312f7807044da36c1ef7a44c20160a4",
+   "size": 157448,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-59.jpg"
+  },
+  {
+   "file": "scene-60.jpg",
+   "sha256": "753c259b06bac172800f3262cba681bd33579d9987cfad6f753cda1afc238d97",
+   "size": 154847,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-60.jpg"
+  },
+  {
+   "file": "scene-61.jpg",
+   "sha256": "851191d46ee96f91727535cc5f0fc1c59c98b2e2196ae601a97c679ca6010392",
+   "size": 153335,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-61.jpg"
+  },
+  {
+   "file": "scene-62.jpg",
+   "sha256": "9f7a7af55d323533ab13ebcdedd3e8493c5e167b401dd9346916b742ae5f3880",
+   "size": 140145,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-62.jpg"
+  },
+  {
+   "file": "scene-63.jpg",
+   "sha256": "66fa4640c587e0817387dded6bad416ae9137e625e00a26556f36e16f4e003c3",
+   "size": 159657,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-63.jpg"
+  },
+  {
+   "file": "scene-64.jpg",
+   "sha256": "3ca60c4390f49206ea4231438231a66b2d9d98fba6632fa2345ec5d391877dd4",
+   "size": 154840,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-64.jpg"
+  },
+  {
+   "file": "scene-65.jpg",
+   "sha256": "f958f4cceae514758168b25a4750c186f738b7b3c92db0f4c91f0cda5509fe67",
+   "size": 157732,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-65.jpg"
+  },
+  {
+   "file": "scene-66.jpg",
+   "sha256": "5d265b8f720528bba6e63446dabe0dca2931d8af0e9fcdf588704bbc96f857c3",
+   "size": 147372,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-66.jpg"
+  },
+  {
+   "file": "scene-67.jpg",
+   "sha256": "8e3c170b1f478dd71b0c254d06425d523ac6a83d6fa9246268e543615a4ecc61",
+   "size": 149484,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-67.jpg"
+  },
+  {
+   "file": "scene-68.jpg",
+   "sha256": "dd79b1d8ec08672695aa7c7e9c968d6757f03e2f9ec37fe197eaeb7058b2d8a5",
+   "size": 151850,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-68.jpg"
+  },
+  {
+   "file": "scene-69.jpg",
+   "sha256": "8fff48efb65c3277c6c03e79bd401d469ca68fd1f51f581b7e51690d1862a22d",
+   "size": 161372,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-69.jpg"
+  },
+  {
+   "file": "scene-70.jpg",
+   "sha256": "421b843cb96a4542b7fb93395ce864ca853e63068e41570dba91789c1b8f5f8a",
+   "size": 175355,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-70.jpg"
+  },
+  {
+   "file": "scene-71.jpg",
+   "sha256": "b299c272bea59c500e807b7a2fff46d7d4aa1a259c5635b1a225f5d5c270fcbd",
+   "size": 177150,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-71.jpg"
+  },
+  {
+   "file": "scene-72.jpg",
+   "sha256": "6a38f6cecd124e223c884d0ba953d707cc58774b14dc39261cd02d4088fc4d58",
+   "size": 174117,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-72.jpg"
+  },
+  {
+   "file": "scene-73.jpg",
+   "sha256": "4155c86eb18906cf7b30031f4135c9f418cb9bf1818dd5c53952d883cbb01c1b",
+   "size": 187562,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-73.jpg"
+  },
+  {
+   "file": "scene-74.jpg",
+   "sha256": "7079fdd919f2b9ff15ebe8058fe9d4b0285355ed94bbf6be87a61c86a35f4f87",
+   "size": 390840,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-74.jpg"
+  },
+  {
+   "file": "scene-75.jpg",
+   "sha256": "a573753d48342473b6ce6a47efcbfa78069552c5441c941af8ecd11b99cfc13b",
+   "size": 141051,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-75.jpg"
+  },
+  {
+   "file": "scene-76.jpg",
+   "sha256": "d709a0360ac99d5cb81c1741727d1487d0d376b1e5a03a7997836985fdb90efc",
+   "size": 139010,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-76.jpg"
+  },
+  {
+   "file": "scene-77.jpg",
+   "sha256": "44f53473c2de93fdf7bef586559c7c51f1801146d9422eca122aff29800a6cad",
+   "size": 128773,
+   "width": 1920,
+   "height": 1079,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-77.jpg"
+  },
+  {
+   "file": "scene-78.jpg",
+   "sha256": "9179665cbcae0bd69016c2b539c6709b3bc9ba91faf44bd3d5c05849251e027d",
+   "size": 47620,
+   "width": 768,
+   "height": 512,
+   "url": "https://github.com/Teobokki/age-of-chics/releases/download/board-1/scene-78.jpg"
+  }
+ ]
+}
