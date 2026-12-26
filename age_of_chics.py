@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 import deck_io
 
 APP = "AGE OF CHICS™ BY HYPERION"
-APP_VERSION = "2.7.1"
+APP_VERSION = "2.7.2"
 COPYRIGHT = "\u00a92026 EX Inc./HYPERION DIGITAL \u00a92026"
 REPO = "Teobokki/age-of-chics"
 UPDATE_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
@@ -983,6 +983,280 @@ def board_publish(image_paths, progress=None, dry_run=False):
     return version
 
 
+# ==== 2.7.2: START powered by PowerPoint (owner PC: live link to a .pptx, auto re-render on save) ====
+import tempfile
+import zipfile
+
+PPTX_LINK_KEY = "start_pptx_path"        # config.json: linked path; "" = unlinked on purpose (no auto-link again)
+PPTX_PAUSED_KEY = "start_pptx_paused"    # config.json: True after manual edits of the PowerPoint slides
+PPTX_SIG_KEY = "start_pptx_sig"          # config.json: signature of the .pptx last synced into the draft
+PPTX_DEFAULT_NAME = "AGE OF CHICS.pptx"
+PPTX_TAG = "pptx:"                       # draft source prefix marking a scene rendered from the linked PowerPoint
+PPTX_POLL_MS = 2000
+PPTX_DEBOUNCE_S = 1.0
+
+
+def pptx_default_path():
+    return os.path.join(downloads_dir(), PPTX_DEFAULT_NAME)
+
+
+def pptx_is_lock_name(path):
+    return os.path.basename(str(path)).startswith("~$")
+
+
+def pptx_linked_path():
+    """The linked PowerPoint path from config.json, or "" when not linked."""
+    p = deck_io.load_config().get(PPTX_LINK_KEY)
+    return p if isinstance(p, str) and p.strip() and not pptx_is_lock_name(p) else ""
+
+
+def pptx_set_linked(path):
+    data = deck_io.load_config()
+    data[PPTX_LINK_KEY] = os.path.abspath(path) if path else ""
+    data[PPTX_PAUSED_KEY] = False
+    data.pop(PPTX_SIG_KEY, None)
+    deck_io.save_config(data)
+
+
+def pptx_auto_link():
+    """Owner PC: when no link was ever set, link Downloads\\AGE OF CHICS.pptx if it is there."""
+    data = deck_io.load_config()
+    if PPTX_LINK_KEY in data:
+        return pptx_linked_path()
+    cand = pptx_default_path()
+    if os.path.isfile(cand):
+        pptx_set_linked(cand)
+        return os.path.abspath(cand)
+    return ""
+
+
+def pptx_paused():
+    return deck_io.load_config().get(PPTX_PAUSED_KEY) is True
+
+
+def pptx_set_paused(on):
+    data = deck_io.load_config()
+    data[PPTX_PAUSED_KEY] = bool(on)
+    deck_io.save_config(data)
+
+
+def pptx_saved_sig():
+    s = deck_io.load_config().get(PPTX_SIG_KEY)
+    return s if isinstance(s, dict) else None
+
+
+def pptx_store_sig(sig):
+    data = deck_io.load_config()
+    data[PPTX_SIG_KEY] = sig
+    deck_io.save_config(data)
+
+
+def pptx_signature(path):
+    """(mtime_ns, size) of the linked file, or None when missing / a PowerPoint lock file / unreadable."""
+    if not path or pptx_is_lock_name(path):
+        return None
+    try:
+        s = deck_io.file_sig(path)
+    except OSError:
+        return None
+    if s["size"] <= 0:
+        return None
+    return {"path": s["path"], "mtime_ns": s["mtime_ns"], "size": s["size"]}
+
+
+def pptx_copy_snapshot(path, workdir):
+    """Copy the PowerPoint file to a temp file first, so conversion never opens (or locks) the user's
+    own file, even while it is open in PowerPoint. Retries briefly if PowerPoint is mid-save."""
+    ext = os.path.splitext(path)[1].lower() or ".pptx"
+    dst = os.path.join(workdir, "linked-deck" + ext)
+    last = None
+    for i in range(5):
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            if not data:
+                raise OSError("empty file")
+            with open(dst, "wb") as f:
+                f.write(data)
+            if ext == ".pptx":
+                with zipfile.ZipFile(dst) as z:      # a half-written save is not a valid zip yet
+                    if z.testzip() is not None:
+                        raise zipfile.BadZipFile("damaged zip")
+            return dst
+        except Exception as e:
+            last = e
+            time.sleep(0.4 + 0.3 * i)
+    raise deck_io.DeckError("Could not read the PowerPoint file.\n%s" % last)
+
+
+def _pptx_powerpoint_running():
+    try:
+        import comtypes.client
+        comtypes.client.GetActiveObject("PowerPoint.Application")
+        return True
+    except Exception:
+        return False
+
+
+def _pptx_convert_with_powerpoint(src, dest):
+    """PowerPoint COM on a temp copy. If PowerPoint was already open, it is left running (never Quit)."""
+    if os.name != "nt":
+        return False
+    try:
+        import comtypes.client
+    except Exception:
+        return False
+    src, dest = os.path.abspath(src), os.path.abspath(dest)
+    if os.path.isfile(dest):
+        try:
+            os.remove(dest)
+        except Exception:
+            pass
+    was_running = _pptx_powerpoint_running()
+    ppt = None
+    pres = None
+    try:
+        if was_running:
+            ppt = comtypes.client.GetActiveObject("PowerPoint.Application")
+        else:
+            ppt = comtypes.client.CreateObject("PowerPoint.Application")
+        try:
+            ppt.DisplayAlerts = 0
+        except Exception:
+            pass
+        pres = ppt.Presentations.Open(src, True, False, False)   # ReadOnly, Untitled=False, WithWindow=False
+        pres.SaveAs(dest, 32)                                     # ppSaveAsPDF
+        return os.path.isfile(dest) and os.path.getsize(dest) > 0
+    except Exception:
+        return False
+    finally:
+        if pres is not None:
+            try:
+                pres.Close()
+            except Exception:
+                pass
+        if ppt is not None and not was_running:
+            try:
+                if int(ppt.Presentations.Count) == 0:
+                    ppt.Quit()
+            except Exception:
+                pass
+
+
+def pptx_cache_dir():
+    d = os.path.join(deck_io.app_data_dir(), "start-pptx")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _pptx_strip_png(src, dst):
+    """Re-save a rendered slide as a metadata-free PNG."""
+    from PIL import Image
+    with Image.open(src) as im:
+        im.load()
+        if im.mode not in ("RGB", "L"):
+            im = im.convert("RGB")
+        clean = Image.new(im.mode, im.size)
+        clean.paste(im)
+        clean.save(dst, "PNG")
+
+
+def pptx_render(path, progress=None):
+    """Render the linked PowerPoint to cached, metadata-free slide PNGs (no slide limit).
+    Returns (slide_paths, signature). Reuses the cache when the file signature is unchanged."""
+    sig = pptx_signature(path)
+    if sig is None:
+        raise deck_io.DeckError("The PowerPoint file is not at:\n%s" % path)
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in deck_io.PRES_EXTS:
+        raise deck_io.DeckError("Link a PowerPoint file (.pptx or .ppt).")
+    root = pptx_cache_dir()
+    key = hashlib.sha256(("%s|%s|%s" % (sig["path"], sig["mtime_ns"], sig["size"])).encode("utf-8", "replace")).hexdigest()[:20]
+    out = os.path.join(root, key)
+    meta = os.path.join(out, "meta.json")
+    try:
+        with open(meta, encoding="utf-8") as f:
+            names = json.load(f).get("slides") or []
+        slides = [os.path.join(out, n) for n in names]
+        if slides and all(os.path.isfile(p) and os.path.getsize(p) > 0 for p in slides):
+            return slides, sig
+    except Exception:
+        pass
+    work = tempfile.mkdtemp(prefix="aoc-pptx-")
+    tmp_out = out + ".tmp"
+    shutil.rmtree(tmp_out, ignore_errors=True)
+    os.makedirs(tmp_out, exist_ok=True)
+    try:
+        snap = pptx_copy_snapshot(path, work)
+        pdf = os.path.join(work, "linked-deck.pdf")
+        if progress:
+            progress("Converting PowerPoint\u2026")
+        if not _pptx_convert_with_powerpoint(snap, pdf):
+            if not deck_io._convert_with_soffice(snap, pdf):
+                raise deck_io.DeckError(deck_io.NEED_PDF_MSG, need_pdf=True)
+        pages = deck_io.render_pdf_pages(pdf, work)
+        slides = []
+        for i, p in enumerate(pages, 1):
+            name = "slide-%03d.png" % i
+            _pptx_strip_png(p, os.path.join(tmp_out, name))
+            slides.append(name)
+        if not slides:
+            raise deck_io.DeckError("This PowerPoint has no slides.")
+        with open(os.path.join(tmp_out, "meta.json"), "w", encoding="utf-8") as f:
+            json.dump({"sig": sig, "slides": slides}, f)
+        shutil.rmtree(out, ignore_errors=True)
+        os.replace(tmp_out, out)
+        # drop older renders of the same link
+        for n in os.listdir(root):
+            if n != key:
+                shutil.rmtree(os.path.join(root, n), ignore_errors=True)
+        if pptx_signature(path) != sig:
+            raise deck_io.DeckError("The PowerPoint file changed while it was being read.")
+        return [os.path.join(out, n) for n in slides], sig
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(tmp_out, ignore_errors=True)
+
+
+def draft_is_pptx(item):
+    return str(item[1] or "").startswith(PPTX_TAG)
+
+
+def draft_merge_pptx(draft, slides, base_name, baseline_paths=()):
+    """Put the PowerPoint slides into the owner draft, keeping every manually added scene.
+    - scenes already tagged as PowerPoint slides are replaced in place by the new slides;
+    - on the first sync, untagged scenes identical to the old default deck (published or bundled
+      START slides) are dropped so the deck is not duplicated; other untagged scenes are kept."""
+    new = [(p, "%s%s #%d" % (PPTX_TAG, base_name, i)) for i, p in enumerate(slides, 1)]
+    draft = list(draft or [])
+    if any(draft_is_pptx(it) for it in draft):
+        out, done = [], False
+        for it in draft:
+            if draft_is_pptx(it):
+                if not done:
+                    out.extend(new)
+                    done = True
+            else:
+                out.append(it)
+        return out
+    base = set()
+    for p in baseline_paths:
+        try:
+            base.add(hashlib.sha256(board_encode_jpeg(p)[0]).hexdigest())
+        except Exception:
+            pass
+    kept = []
+    for it in draft:
+        try:
+            h = hashlib.sha256(board_encode_jpeg(it[0])[0]).hexdigest()
+        except Exception:
+            h = None
+        if h is None or h not in base:
+            kept.append(it)
+    return new + kept
+# ==== end 2.7.2 helpers ====
+
+
 def _round_pixmap(pm, radius):
     from PySide6.QtGui import QPainterPath
     out = QPixmap(pm.size())
@@ -1130,6 +1404,8 @@ class BoardPage(QWidget):
     fullscreen = Signal()
     prev_scene = Signal()
     next_scene = Signal()
+    link_pptx = Signal()      # 2.7.2
+    unlink_pptx = Signal()    # 2.7.2
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1230,6 +1506,24 @@ class BoardPage(QWidget):
         self.btn_delete.clicked.connect(lambda: self.dev_popup.hide())
         dp.addWidget(self.btn_delete)
         dp.addWidget(self.btn_publish)
+        # 2.7.2: PowerPoint link controls live only inside EX DEV ONLY CONTROLS
+        self.btn_link_pptx = QPushButton("LINK PPTX")
+        self.btn_link_pptx.setObjectName("flat")
+        self.btn_link_pptx.setCursor(Qt.PointingHandCursor)
+        self.btn_link_pptx.setToolTip("Link START to a PowerPoint file; saving it in PowerPoint updates START")
+        self.btn_link_pptx.clicked.connect(self.link_pptx.emit)
+        self.btn_link_pptx.clicked.connect(lambda: self.dev_popup.hide())
+        dp.addWidget(self.btn_link_pptx)
+        self.btn_unlink_pptx = QPushButton("UNLINK PPTX")
+        self.btn_unlink_pptx.setObjectName("flat")
+        self.btn_unlink_pptx.setCursor(Qt.PointingHandCursor)
+        self.btn_unlink_pptx.setToolTip("Stop following the PowerPoint file; the scenes stay as they are")
+        self.btn_unlink_pptx.clicked.connect(self.unlink_pptx.emit)
+        self.btn_unlink_pptx.clicked.connect(lambda: self.dev_popup.hide())
+        dp.addWidget(self.btn_unlink_pptx)
+        self.lbl_pptx = QLabel("")
+        self.lbl_pptx.setObjectName("muted")
+        dp.addWidget(self.lbl_pptx)
         self.btn_dev = QPushButton("EX DEV ONLY CONTROLS")
         self.btn_dev.setObjectName("flat")
         self.btn_dev.setCursor(Qt.PointingHandCursor)
@@ -1265,6 +1559,12 @@ class BoardPage(QWidget):
         x = g.x() + (self.btn_dev.width() - self.dev_popup.width()) // 2
         self.dev_popup.move(x, g.y() - self.dev_popup.height() - 6)
         self.dev_popup.show()
+
+    def set_pptx_status(self, text, linked):
+        """2.7.2: PowerPoint status, shown only inside the EX DEV ONLY CONTROLS popup."""
+        self.lbl_pptx.setText(text or "")
+        self.lbl_pptx.setVisible(bool(text))
+        self.btn_unlink_pptx.setVisible(bool(linked))
 
     def set_owner(self, on):
         self.owner = bool(on)
@@ -1357,7 +1657,7 @@ class HomePage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(12)
         row.addStretch(1)
-        b = QPushButton("START")
+        b = QPushButton("AGE OF CHICS™")   # 2.7.2: home button renamed from START
         b.setObjectName("accent")
         b.setCursor(Qt.PointingHandCursor)
         b.clicked.connect(self.start.emit)
@@ -1526,6 +1826,8 @@ class Main(QMainWindow):
         bp.move_left.connect(lambda: self.move_scene(-1))
         bp.move_right.connect(lambda: self.move_scene(1))
         bp.publish.connect(self.publish_scenes)
+        bp.link_pptx.connect(self.link_pptx)          # 2.7.2
+        bp.unlink_pptx.connect(self.unlink_pptx)      # 2.7.2
         bp.scene_picked.connect(self.pick_scene)
         bp.fullscreen.connect(self.fullscreen_board)
         self.stack.addWidget(bp)
@@ -1541,6 +1843,14 @@ class Main(QMainWindow):
         self._owner_thread = None
         self._owner_res = None
         self._owner_at = 0.0
+        # 2.7.2: PowerPoint live link (owner PC only)
+        self._pptx_thread = None
+        self._pptx_result = None
+        self._pptx_seen = None
+        self._pptx_seen_at = 0.0
+        self._pptx_status = ""
+        self._pptx_failed_sig = None
+        self._pptx_timer = None
 
         self._build_menus()
         self.status = QStatusBar()
@@ -2019,6 +2329,10 @@ class Main(QMainWindow):
         self._board_timer.setInterval(5000)
         self._board_timer.timeout.connect(self._board_tick)
         self._board_timer.start()
+        self._pptx_timer = QTimer(self)               # 2.7.2: watch the linked PowerPoint file
+        self._pptx_timer.setInterval(PPTX_POLL_MS)
+        self._pptx_timer.timeout.connect(self._pptx_tick)
+        self._pptx_timer.start()
 
     def _board_tick(self):
         try:
@@ -2035,6 +2349,12 @@ class Main(QMainWindow):
         self.board_page.set_owner(on)
         if on:
             self._load_draft()
+            try:
+                pptx_auto_link()
+            except Exception:
+                pass
+            self._pptx_seen = None
+            self._pptx_tick()
         self._show_scenes()
 
     def _poll_owner_ready(self):
@@ -2072,6 +2392,7 @@ class Main(QMainWindow):
         editing = self._owner_editing()
         self.board_page.set_scenes(paths, self.scene_i, self.pub_updated if not editing else "", dirty,
                                    published=bool(self.pub_scenes))
+        self._pptx_update_label()   # 2.7.2
         if self._on_board():
             self.status.showMessage("Scene %d of %d  \\u00b7  %s" % (self.scene_i + 1, len(paths), COPYRIGHT)
                                     if paths else COPYRIGHT)
@@ -2161,6 +2482,7 @@ class Main(QMainWindow):
         path = self._choose_picture("Replace scene %d: choose a picture" % (self.scene_i + 1))
         if not path:
             return
+        self._pptx_note_manual_edit(self.scene_i)
         self.draft[self.scene_i] = (path, os.path.basename(path))
         self.draft_dirty = True
         self._save_draft()
@@ -2175,6 +2497,7 @@ class Main(QMainWindow):
         if not self._board_ask("Delete scene %d?\n\nNothing changes for players until you publish." % (self.scene_i + 1),
                                "Delete"):
             return
+        self._pptx_note_manual_edit(self.scene_i)
         del self.draft[self.scene_i]
         self.scene_i = max(0, min(self.scene_i, len(self.draft) - 1))
         self.draft_dirty = True
@@ -2188,6 +2511,7 @@ class Main(QMainWindow):
         j = self.scene_i + d
         if not self.draft or not (0 <= j < len(self.draft)):
             return
+        self._pptx_note_manual_edit(self.scene_i, j)
         self.draft[self.scene_i], self.draft[j] = self.draft[j], self.draft[self.scene_i]
         self.scene_i = j
         self.draft_dirty = True
@@ -2295,6 +2619,162 @@ class Main(QMainWindow):
         win.closed.connect(done)
         win.showFullScreen()
         win.activateWindow()
+
+
+    # ---- 2.7.2: START powered by PowerPoint (owner PC) ------------------------------------------
+    def _pptx_active(self):
+        return bool(self._owner_ok and pptx_linked_path())
+
+    def _pptx_update_label(self):
+        try:
+            bp = self.board_page
+            if not self._owner_ok:
+                bp.set_pptx_status("", False)
+                return
+            path = pptx_linked_path()
+            if not path:
+                bp.set_pptx_status(self._pptx_status if self._pptx_status == "PowerPoint unlinked" else "No PowerPoint linked", False)
+                return
+            n = sum(1 for it in (self.draft or []) if draft_is_pptx(it))
+            name = os.path.basename(path)
+            if self._pptx_status.startswith("Updating") or self._pptx_status.startswith("PowerPoint update failed") \
+                    or self._pptx_status.startswith("PowerPoint file missing"):
+                txt = self._pptx_status
+            elif pptx_paused():
+                txt = "Manual edits (PowerPoint sync paused)  \u00b7  LINK PPTX to sync again"
+            else:
+                txt = "PowerPoint synced (%d slide%s)" % (n, "" if n == 1 else "s")
+            bp.set_pptx_status("%s  \u00b7  %s" % (txt, name), True)
+        except Exception:
+            pass
+
+    def _pptx_note_manual_edit(self, *idx):
+        """Replace / Delete / Move on a PowerPoint slide switches the board to manual edits (sync paused)."""
+        try:
+            if not self._pptx_active() or not self.draft:
+                return
+            if any(0 <= i < len(self.draft) and draft_is_pptx(self.draft[i]) for i in idx):
+                pptx_set_paused(True)
+        except Exception:
+            pass
+
+    def _pptx_tick(self):
+        try:
+            self._pptx_collect()
+            if not self._owner_ok or self._pptx_thread is not None:
+                return
+            path = pptx_linked_path()
+            if not path or pptx_paused():
+                return
+            sig = pptx_signature(path)
+            if sig is None:
+                if self._pptx_status != "PowerPoint file missing":
+                    self._pptx_status = "PowerPoint file missing"
+                    self._pptx_update_label()
+                return
+            if self._pptx_status == "PowerPoint file missing":
+                self._pptx_status = ""
+            if sig != self._pptx_seen:
+                self._pptx_seen = sig
+                self._pptx_seen_at = time.time()
+                return                                   # wait until the file stops changing
+            if time.time() - self._pptx_seen_at < PPTX_DEBOUNCE_S:
+                return
+            try:
+                if time.time() - os.path.getmtime(path) < PPTX_DEBOUNCE_S:
+                    return                               # PowerPoint may still be saving
+            except OSError:
+                return
+            if sig == self._pptx_failed_sig:
+                return
+            saved = pptx_saved_sig()
+            has_pptx = self.draft is not None and any(draft_is_pptx(it) for it in self.draft)
+            if saved == sig and has_pptx:
+                return
+            self._pptx_start_render(path)
+        except Exception:
+            pass
+
+    def _pptx_start_render(self, path):
+        if self._pptx_thread is not None:
+            return
+        self._pptx_status = "Updating from PowerPoint\u2026"
+        self._pptx_update_label()
+        res = {}
+
+        def work():
+            try:
+                slides, sig = pptx_render(path)
+                res.update(ok=True, slides=slides, sig=sig, path=path)
+            except Exception as e:
+                res.update(ok=False, err=str(e), sig=pptx_signature(path), path=path)
+        t = threading.Thread(target=work, daemon=True)
+        self._pptx_result = res
+        self._pptx_thread = t
+        t.start()
+
+    def _pptx_collect(self):
+        t = self._pptx_thread
+        if t is None or t.is_alive():
+            return
+        self._pptx_thread = None
+        res, self._pptx_result = self._pptx_result or {}, None
+        if not self._owner_ok or pptx_linked_path() != res.get("path") or pptx_paused():
+            self._pptx_status = ""
+            self._pptx_update_label()
+            return
+        if not res.get("ok"):
+            self._pptx_failed_sig = res.get("sig")
+            self._pptx_status = "PowerPoint update failed: %s" % (res.get("err") or "").splitlines()[0][:80]
+            self._pptx_update_label()
+            return
+        if pptx_signature(res["path"]) != res.get("sig"):
+            self._pptx_seen = None                       # changed again meanwhile: render the newer save
+            return
+        base = os.path.basename(res["path"])
+        if self.draft is None:
+            self.draft = []
+        baseline = self._published_paths()
+        merged = draft_merge_pptx(self.draft, res["slides"], base, baseline)
+        self.draft = merged
+        self._save_draft()
+        pptx_store_sig(res["sig"])
+        self._pptx_failed_sig = None
+        self._pptx_status = ""
+        self.draft_dirty = True
+        self._show_scenes()
+
+    def link_pptx(self):
+        """Owner: LINK PPTX (inside EX DEV ONLY CONTROLS). Also resumes syncing after manual edits."""
+        if not self._owner_ok:
+            return
+        start = os.path.dirname(pptx_linked_path()) if pptx_linked_path() else downloads_dir()
+        path, _ = QFileDialog.getOpenFileName(self, "Link START to a PowerPoint file", start,
+                                              "PowerPoint (*.pptx *.ppt);;All files (*.*)")
+        if not path:
+            if pptx_linked_path() and pptx_paused():
+                pptx_set_paused(False)
+                self._pptx_seen = None
+                self._pptx_failed_sig = None
+                self._show_scenes()
+            return
+        if pptx_is_lock_name(path) or os.path.splitext(path)[1].lower() not in deck_io.PRES_EXTS:
+            self._board_notify("Choose a PowerPoint file (.pptx or .ppt).")
+            return
+        pptx_set_linked(path)
+        self._pptx_status = ""
+        self._pptx_seen = None
+        self._pptx_failed_sig = None
+        self._show_scenes()
+        self._pptx_tick()
+
+    def unlink_pptx(self):
+        """Owner: UNLINK PPTX. The scenes stay in the saved draft; START stops following the file."""
+        if not self._owner_ok:
+            return
+        pptx_set_linked("")
+        self._pptx_status = "PowerPoint unlinked"
+        self._show_scenes()
 
     def closeEvent(self, ev):
         if self.present_win is not None:
