@@ -1,13 +1,13 @@
 {
-  "version": "2.7.1",
-  "url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.1/AGE-OF-CHICS-Setup-2.7.1.exe",
-  "installer_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.1/AGE-OF-CHICS-Setup-2.7.1.exe",
-  "portable_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.1/AGE-OF-CHICS-Portable-2.7.1.exe",
-  "release_url": "https://github.com/Teobokki/age-of-chics/releases/tag/v2.7.1",
-  "sha256": "e2a1ed19725a9e43e880b0ba5cc5333d51c207be1a9e5d3292b52f039fbc04b5",
-  "size": 130503267,
-  "portable_sha256": "6d6bf026b7c77687a5d87664f1951c4b3636b66a2514bacf575fa611ecd5e53f",
-  "portable_size": 141277940,
-  "published": "2026-12-24",
-  "notes": "AGE OF CHICS™ BY HYPERION 2.7.1 — START now opens the scene board with the 74-slide AGE OF CHICS deck as the default. View > Slides keeps the 7-slide main deck. AOC™ DLC 2026, debauche lux zvr™ and the scene-board features are unchanged."
+  "version": "2.7.2",
+  "url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.2/AGE-OF-CHICS-Setup-2.7.2.exe",
+  "installer_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.2/AGE-OF-CHICS-Setup-2.7.2.exe",
+  "portable_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.2/AGE-OF-CHICS-Portable-2.7.2.exe",
+  "release_url": "https://github.com/Teobokki/age-of-chics/releases/tag/v2.7.2",
+  "sha256": "d1da5d20bf103533c3bd47e39fd797c65f595c35b7123b291c2d2bde3ee2731a",
+  "size": 130519614,
+  "portable_sha256": "db63fce9a2ab4c82fac611630c65d5afbc531421e2fa08cfdb9d0b82e9340065",
+  "portable_size": 141290258,
+  "published": "2026-12-26",
+  "notes": "AGE OF CHICS™ BY HYPERION 2.7.2 — the home START button is now AGE OF CHICS™. On the owner's PC, START is powered by PowerPoint: it follows Downloads\\AGE OF CHICS.pptx (LINK PPTX / UNLINK PPTX and the sync status are inside EX DEV ONLY CONTROLS) and updates when the file is saved. PowerPoint slides and added pictures are saved in the owner draft and published to everyone with AOC ADAUGA. View > Slides, AOC™ DLC 2026 and debauche lux zvr™ are unchanged."
 }
