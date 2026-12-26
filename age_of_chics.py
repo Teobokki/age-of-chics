@@ -12,6 +12,7 @@ import shutil
 import ssl
 import sys
 import threading
+from collections import OrderedDict
 import time
 from datetime import datetime
 from urllib.request import Request, urlopen
@@ -19,7 +20,7 @@ from urllib.request import Request, urlopen
 import deck_io
 
 APP = "AGE OF CHICS™ BY HYPERION"
-APP_VERSION = "2.7.3"
+APP_VERSION = "2.7.4"
 COPYRIGHT = "\u00a92026 EX Inc./HYPERION DIGITAL \u00a92026"
 REPO = "Teobokki/age-of-chics"
 UPDATE_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
@@ -61,7 +62,7 @@ DANGER = "#C44A3A"
 from PySide6.QtCore import Qt, QTimer, QUrl, QSize, QEvent, Signal, QObject, QEventLoop, QThread
 from PySide6.QtGui import (
     QIcon, QPixmap, QPainter, QAction, QFont, QKeySequence, QColor, QDesktopServices,
-    QShortcut, QFontDatabase, QCursor,
+    QShortcut, QFontDatabase, QCursor, QImage, QImageReader,
 )
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
@@ -378,11 +379,14 @@ class SlideStage(QWidget):
         super().__init__(parent)
         self.setObjectName("stage")
         self._pm = QPixmap()
+        self._fit = None
+        self._fit_key = None
         self.setMinimumSize(320, 180)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
     def set_pixmap(self, pm: QPixmap):
         self._pm = pm
+        self._fit = None
         self.update()
 
     def paintEvent(self, ev):
@@ -393,7 +397,11 @@ class SlideStage(QWidget):
             return
         p.setRenderHint(QPainter.SmoothPixmapTransform, True)
         r = self.rect()
-        scaled = self._pm.scaled(r.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        fit_key = (self._pm.cacheKey(), r.width(), r.height())
+        if self._fit is None or self._fit_key != fit_key:   # 2.7.4
+            self._fit = self._pm.scaled(r.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            self._fit_key = fit_key
+        scaled = self._fit
         x = r.x() + (r.width() - scaled.width()) // 2
         y = r.y() + (r.height() - scaled.height()) // 2
         p.drawPixmap(x, y, scaled)
@@ -877,25 +885,34 @@ def board_load_draft():
 
 
 def board_save_draft(scenes):
-    """scenes: [(path, source_name)]. Copies live in %LOCALAPPDATA%\\AGE OF CHICS\\owner\\board-draft."""
+    """scenes: [(path, source_name)]. Copies live in the owner board-draft folder.
+    2.7.4: scenes that are already saved in the draft folder stay in place untouched (same file name), and only
+    new pictures are copied in, so + ADD SCENE / Replace / Delete / Move no longer rewrite every scene."""
+    import uuid
     d = _board_draft_dir()
-    tmp = os.path.join(d, "_new")
-    shutil.rmtree(tmp, ignore_errors=True)
-    os.makedirs(tmp, exist_ok=True)
-    items = []
-    for i, (p, src) in enumerate(scenes, 1):
-        name = "scene-%d%s" % (i, os.path.splitext(p)[1].lower() or ".jpg")
-        shutil.copyfile(p, os.path.join(tmp, name))
+    d_abs = os.path.normcase(os.path.abspath(d))
+    items, used = [], set()
+    for p, src in scenes:
+        ap = os.path.abspath(p)
+        name = os.path.basename(ap)
+        if (os.path.normcase(os.path.dirname(ap)) == d_abs and name.startswith("scene-")
+                and name not in used and os.path.isfile(ap)):
+            used.add(name)                          # already in the draft: keep it in place
+        else:
+            ext = os.path.splitext(p)[1].lower() or ".jpg"
+            name = "scene-%s%s" % (uuid.uuid4().hex[:16], ext)
+            shutil.copyfile(p, os.path.join(d, name))
+            used.add(name)
         items.append({"file": name, "source": src})
-    for n in os.listdir(d):
-        if n.startswith("scene-"):
-            os.remove(os.path.join(d, n))
-    for n in os.listdir(tmp):
-        os.replace(os.path.join(tmp, n), os.path.join(d, n))
-    shutil.rmtree(tmp, ignore_errors=True)
     with open(os.path.join(d, "draft.json.tmp"), "w", encoding="utf-8") as f:
         json.dump({"scenes": items}, f)
     os.replace(os.path.join(d, "draft.json.tmp"), os.path.join(d, "draft.json"))
+    for n in os.listdir(d):                          # drop scenes no longer in the draft
+        if n.startswith("scene-") and n not in used:
+            try:
+                os.remove(os.path.join(d, n))
+            except OSError:
+                pass
     return board_load_draft()
 
 
@@ -968,6 +985,44 @@ def _board_put_file(path, data, message, tries=4):
     raise RuntimeError("could not write %s: %s" % (path, last))
 
 
+def board_release_versions():
+    """2.7.4: version numbers of every existing board-N release on GitHub (including leftover partial ones)."""
+    out = set()
+    r = _board_gh(["release", "list", "--repo", REPO, "--limit", "1000", "--json", "tagName"], timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError("could not list the board releases: " + r.stderr.decode("utf-8", "replace")[:200])
+    for it in json.loads(r.stdout.decode("utf-8", "replace") or "[]"):
+        m = re.fullmatch(r"board-(\d+)", str((it or {}).get("tagName") or "").strip())
+        if m:
+            out.add(int(m.group(1)))
+    return out
+
+
+def _board_upload_assets(tag, files, step=None):
+    """2.7.4: upload every scene to the board release with --clobber, in batches of 20 (one gh call per batch).
+    If GitHub still answers 'already exists' (HTTP 422), delete that asset and upload the batch again."""
+    batches = [files[i:i + 20] for i in range(0, len(files), 20)]
+    done = 0
+    for bi, batch in enumerate(batches, 1):
+        last = ""
+        for attempt in range(4):
+            r = _board_gh(["release", "upload", tag, "--repo", REPO, "--clobber"] + batch)
+            if r.returncode == 0:
+                break
+            last = r.stderr.decode("utf-8", "replace")
+            if "already exists" in last or "already_exists" in last:
+                for fp in batch:
+                    _board_gh(["release", "delete-asset", tag, os.path.basename(fp), "--repo", REPO, "--yes"], timeout=60)
+                time.sleep(1 + attempt)
+                continue
+            time.sleep(2 + 2 * attempt)
+        else:
+            raise RuntimeError("upload failed: " + last[:200])
+        done += len(batch)
+        if step:
+            step(30 + int(38 * done / max(1, len(files))), "Uploading the scenes\u2026 %d / %d" % (done, len(files)))
+
+
 def board_publish(image_paths, progress=None, dry_run=False):
     """Owner: post the scenes (in order, no limit) as board-N release assets + board.json on Teobokki/age-of-chics.
     Uses the GitHub CLI already signed in on the owner's PC; no secret is stored in the app.
@@ -979,7 +1034,11 @@ def board_publish(image_paths, progress=None, dry_run=False):
         raise ValueError("Add at least one scene.")
     step(5, "Preparing the scenes\u2026")
     enc = [board_encode_jpeg(p) for p in image_paths]
-    version = (board_remote_version() if not dry_run else board_cached_scenes()[1]) + 1
+    if dry_run:
+        version = board_cached_scenes()[1] + 1
+    else:
+        # 2.7.4: never reuse a board-N that already exists as a release (e.g. a leftover partial upload)
+        version = max([board_remote_version(), board_cached_scenes()[1]] + sorted(board_release_versions())) + 1
     scenes = []
     for i, ((j, (w, h))) in enumerate(enc, 1):
         scenes.append({"file": "scene-%d.jpg" % i, "sha256": _board_sha(j), "size": len(j), "width": w, "height": h,
@@ -997,14 +1056,14 @@ def board_publish(image_paths, progress=None, dry_run=False):
             files.append(fp)
         tag = "board-%d" % version
         step(30, "Uploading the scenes\u2026")
-        if _board_gh(["release", "view", tag, "--repo", REPO]).returncode == 0:
-            r = _board_gh(["release", "upload", tag, "--repo", REPO, "--clobber"] + files)
-        else:
+        if _board_gh(["release", "view", tag, "--repo", REPO]).returncode != 0:
             r = _board_gh(["release", "create", tag, "--repo", REPO, "--title", "AGE OF CHICS\u2122 BY HYPERION board %d" % version,
                            "--notes", "Scene board %d: %d scene(s), shown after START in AGE OF CHICS\u2122 BY HYPERION." % (version, len(files)),
-                           "--latest=false"] + files)
-        if r.returncode != 0:
-            raise RuntimeError("upload failed: " + r.stderr.decode("utf-8", "replace")[:200])
+                           "--latest=false"])
+            if r.returncode != 0 and _board_gh(["release", "view", tag, "--repo", REPO]).returncode != 0:
+                raise RuntimeError("upload failed: " + r.stderr.decode("utf-8", "replace")[:200])
+        # 2.7.4: assets always go up with --clobber, so a re-upload never fails with "already exists"
+        _board_upload_assets(tag, files, step)
         step(70, "Publishing the board\u2026")
         _board_put_file("board.json", (json.dumps(manifest, indent=1) + "\n").encode("ascii"),
                         "board.json: board %d (%d scenes)" % (version, len(files)))
@@ -1249,11 +1308,64 @@ def pptx_render(path, progress=None):
         shutil.rmtree(tmp_out, ignore_errors=True)
 
 
+# ==== 2.7.4: lightweight "draft differs from published" check (no JPEG encoding on the GUI thread) ====
+_BOARD_RAW_SHA = {}
+
+
+def board_raw_sha(path):
+    """sha256 of the file bytes, cached by file identity."""
+    key = scene_file_key(path)
+    h = _BOARD_RAW_SHA.get(key)
+    if h is None:
+        with open(path, "rb") as f:
+            h = hashlib.sha256(f.read()).hexdigest()
+        _BOARD_RAW_SHA[key] = h
+        while len(_BOARD_RAW_SHA) > 800:
+            _BOARD_RAW_SHA.pop(next(iter(_BOARD_RAW_SHA)))
+    return h
+
+
+def board_light_sig(paths):
+    out = []
+    for p in paths:
+        try:
+            out.append(board_raw_sha(p))
+        except Exception:
+            out.append("missing:" + str(p))
+    return out
+
+
+def _board_clean_record_path():
+    return os.path.join(_board_draft_dir(), "published_match.json")
+
+
+def board_store_clean_record(draft_paths, pub_paths):
+    """Remember which draft (byte for byte) matched which published scenes, so after publishing (draft PNGs vs
+    published JPEGs of the same pictures) the lightweight check knows the draft is published."""
+    try:
+        with open(_board_clean_record_path(), "w", encoding="utf-8") as f:
+            json.dump({"draft": board_light_sig(draft_paths), "pub": board_light_sig(pub_paths)}, f)
+    except Exception:
+        pass
+
+
+def board_clean_record():
+    try:
+        with open(_board_clean_record_path(), encoding="utf-8") as f:
+            j = json.load(f)
+        if isinstance(j, dict) and isinstance(j.get("draft"), list) and isinstance(j.get("pub"), list):
+            return j
+    except Exception:
+        pass
+    return None
+# ==== end 2.7.4 lightweight dirty check ====
+
+
 def draft_is_pptx(item):
     return str(item[1] or "").startswith(PPTX_TAG)
 
 
-def draft_merge_pptx(draft, slides, base_name, baseline_paths=()):
+def draft_merge_pptx(draft, slides, base_name, baseline_paths=(), jpeg_hashes=None):
     """Put the PowerPoint slides into the owner draft, keeping every manually added scene.
     - scenes already tagged as PowerPoint slides are replaced in place by the new slides;
     - on the first sync, untagged scenes identical to the old default deck (published or bundled
@@ -1270,22 +1382,196 @@ def draft_merge_pptx(draft, slides, base_name, baseline_paths=()):
             else:
                 out.append(it)
         return out
+    def jh(p):
+        # 2.7.4: use the hashes prepared in the background when available
+        if jpeg_hashes is not None and p in jpeg_hashes:
+            return jpeg_hashes[p]
+        return hashlib.sha256(board_encode_jpeg(p)[0]).hexdigest()
     base = set()
     for p in baseline_paths:
         try:
-            base.add(hashlib.sha256(board_encode_jpeg(p)[0]).hexdigest())
+            base.add(jh(p))
         except Exception:
             pass
     kept = []
     for it in draft:
         try:
-            h = hashlib.sha256(board_encode_jpeg(it[0])[0]).hexdigest()
+            h = jh(it[0])
         except Exception:
             h = None
         if h is None or h not in base:
             kept.append(it)
     return new + kept
 # ==== end 2.7.2 helpers ====
+
+
+# ==== 2.7.4: fast scene images (decoded once, cached; neighbours + thumbnails prepared in the background) ====
+_SCENE_FULL = OrderedDict()     # key -> QPixmap (full size), GUI thread only
+_SCENE_THUMB = OrderedDict()    # key -> rounded 80x46 thumbnail QPixmap, GUI thread only
+_SCENE_FULL_MAX = 10            # full 2001x1125 pixmaps kept (about 9 MB each)
+_SCENE_THUMB_MAX = 600
+_SCENE_PENDING = {}             # key -> QImage decoded by the loader thread, not yet turned into a QPixmap
+_SCENE_QUEUED = set()
+_SCENE_LOCK = threading.Lock()
+_SCENE_QUEUE = []               # [(priority, seq, key, path)]
+_SCENE_SEQ = [0]
+_SCENE_WAKE = threading.Event()
+_SCENE_LOADER = [None]
+_SCENE_KEEP = set()             # neighbour keys kept decoded for the big view
+
+
+def scene_file_key(path):
+    """Cache key of a scene picture: (volume, file id, mtime, size), so a draft re-saved as a hard link
+    under a new name still hits the cache. Falls back to the path when the file id is unknown."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return ("path", str(path), 0, 0)
+    if getattr(st, "st_ino", 0):
+        return ("ino", st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
+    return ("path", os.path.normcase(os.path.abspath(path)), st.st_mtime_ns, st.st_size)
+
+
+def _scene_trim(cache, limit):
+    while len(cache) > limit:
+        cache.popitem(last=False)
+
+
+def scene_pixmap(path):
+    """Full-size QPixmap of a scene, decoded from disk only the first time (GUI thread)."""
+    if not path:
+        return QPixmap()
+    key = scene_file_key(path)
+    pm = _SCENE_FULL.get(key)
+    if pm is not None:
+        _SCENE_FULL.move_to_end(key)
+        return pm
+    with _SCENE_LOCK:
+        img = _SCENE_PENDING.pop(key, None)
+    pm = QPixmap.fromImage(img) if img is not None and not img.isNull() else QPixmap(path)
+    if not pm.isNull():
+        _SCENE_FULL[key] = pm
+        _scene_trim(_SCENE_FULL, _SCENE_FULL_MAX)
+    return pm
+
+
+def scene_warm():
+    """GUI thread, idle: turn background-decoded neighbour pictures into cached pixmaps ahead of the click."""
+    with _SCENE_LOCK:
+        keys = [k for k in _SCENE_PENDING if k in _SCENE_KEEP and k not in _SCENE_FULL]
+    for key in keys:
+        with _SCENE_LOCK:
+            img = _SCENE_PENDING.pop(key, None)
+        if img is None or img.isNull():
+            continue
+        pm = QPixmap.fromImage(img)
+        if not pm.isNull():
+            _SCENE_FULL[key] = pm
+            _scene_trim(_SCENE_FULL, _SCENE_FULL_MAX)
+
+
+class LazyScenePixmaps(list):
+    """2.7.4: fullscreen list that decodes a scene (from the cache) only when it is shown."""
+    def __init__(self, paths):
+        self.paths = list(paths)
+        super().__init__([None] * len(self.paths))
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return [self[j] for j in range(*i.indices(len(self)))]
+        pm = list.__getitem__(self, i)
+        if pm is None:
+            pm = scene_pixmap(self.paths[i])
+            list.__setitem__(self, i, pm)
+        return pm
+
+
+def scene_thumb_cached(path):
+    t = _SCENE_THUMB.get(scene_file_key(path))
+    return t
+
+
+def scene_thumb(path):
+    """Rounded thumbnail of a scene (cached)."""
+    key = scene_file_key(path)
+    t = _SCENE_THUMB.get(key)
+    if t is not None:
+        _SCENE_THUMB.move_to_end(key)
+        return t
+    pm = scene_pixmap(path)
+    if pm.isNull():
+        return QPixmap()
+    t = _round_pixmap(pm.scaled(80, 46, Qt.KeepAspectRatio, Qt.SmoothTransformation), 6)
+    _SCENE_THUMB[key] = t
+    _scene_trim(_SCENE_THUMB, _SCENE_THUMB_MAX)
+    return t
+
+
+def _scene_loader_loop():
+    while True:
+        _SCENE_WAKE.wait()
+        while True:
+            with _SCENE_LOCK:
+                if not _SCENE_QUEUE:
+                    _SCENE_WAKE.clear()
+                    break
+                _SCENE_QUEUE.sort(key=lambda x: (x[0], x[1]))
+                _pr, _sq, key, path = _SCENE_QUEUE.pop(0)
+            img = None
+            try:
+                rd = QImageReader(path)
+                rd.setAutoTransform(True)
+                img = rd.read()
+            except Exception:
+                img = None
+            with _SCENE_LOCK:
+                _SCENE_QUEUED.discard(key)
+                if img is not None and not img.isNull():
+                    _SCENE_PENDING[key] = img
+                    while len(_SCENE_PENDING) > 12:
+                        _SCENE_PENDING.pop(next(iter(_SCENE_PENDING)))
+
+
+def scene_prefetch(paths, priority=5):
+    """Decode scene pictures in a background thread (QImage only; QPixmap is made on the GUI thread)."""
+    if _SCENE_LOADER[0] is None:
+        t = threading.Thread(target=_scene_loader_loop, daemon=True)
+        _SCENE_LOADER[0] = t
+        t.start()
+    with _SCENE_LOCK:
+        for p in paths:
+            if not p:
+                continue
+            key = scene_file_key(p)
+            if key in _SCENE_FULL or key in _SCENE_THUMB or key in _SCENE_PENDING or key in _SCENE_QUEUED:
+                continue
+            _SCENE_SEQ[0] += 1
+            _SCENE_QUEUED.add(key)
+            _SCENE_QUEUE.append((priority, _SCENE_SEQ[0], key, p))
+        if _SCENE_QUEUE:
+            _SCENE_WAKE.set()
+
+
+def scene_take_ready():
+    """GUI thread: thumbnails that the loader decoded become cached thumbnail pixmaps. Returns how many."""
+    with _SCENE_LOCK:
+        items = list(_SCENE_PENDING.items())
+    n = 0
+    for key, img in items:
+        if key in _SCENE_THUMB:
+            continue
+        pm = QPixmap.fromImage(img)
+        if pm.isNull():
+            continue
+        _SCENE_THUMB[key] = _round_pixmap(pm.scaled(80, 46, Qt.KeepAspectRatio, Qt.SmoothTransformation), 6)
+        _scene_trim(_SCENE_THUMB, _SCENE_THUMB_MAX)
+        if key not in _SCENE_KEEP:
+            with _SCENE_LOCK:
+                _SCENE_PENDING.pop(key, None)  # thumbnail made: free the full-size decoded image
+        # keep a few full images around for the big view only if there is room
+        n += 1
+    return n
+# ==== end 2.7.4 image cache ====
 
 
 def _round_pixmap(pm, radius):
@@ -1311,6 +1597,8 @@ class BoardView(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.pm = None
+        self._fit = None            # 2.7.4: cached smooth-scaled picture
+        self._fit_key = None
         self.owner = False
         self.pos = (1, 1)
         self.setMinimumSize(360, 220)
@@ -1334,8 +1622,9 @@ class BoardView(QWidget):
         self.badge.hide()
 
     def set_picture(self, path):
-        pm = QPixmap(path) if path else QPixmap()
+        pm = scene_pixmap(path) if path else QPixmap()   # 2.7.4: cached decode
         self.pm = pm if not pm.isNull() else None
+        self._fit = None
         self.update()
 
     def set_owner(self, on):
@@ -1376,8 +1665,13 @@ class BoardView(QWidget):
         p.fillPath(path, QColor(PANEL))
         if self.pm is not None:
             inner = r.adjusted(8, 8, -8, -8)
-            sc = self.pm.scaled(inner.size() * self.devicePixelRatioF(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            sc.setDevicePixelRatio(self.devicePixelRatioF())
+            dpr = self.devicePixelRatioF()
+            fit_key = (self.pm.cacheKey(), inner.width(), inner.height(), dpr)
+            if self._fit is None or self._fit_key != fit_key:   # 2.7.4: scale once per size, not on every repaint
+                self._fit = self.pm.scaled(inner.size() * dpr, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                self._fit.setDevicePixelRatio(dpr)
+                self._fit_key = fit_key
+            sc = self._fit
             w, h = sc.width() / self.devicePixelRatioF(), sc.height() / self.devicePixelRatioF()
             x, y = inner.x() + (inner.width() - w) / 2, inner.y() + (inner.height() - h) / 2
             clip = QPainterPath()
@@ -1410,11 +1704,37 @@ class SceneThumb(QLabel):
         self.setFixedSize(84, 50)
         self.setAlignment(Qt.AlignCenter)
         self.setCursor(Qt.PointingHandCursor)
-        pm = QPixmap(path)
-        if not pm.isNull():
-            self.setPixmap(_round_pixmap(pm.scaled(80, 46, Qt.KeepAspectRatio, Qt.SmoothTransformation), 6))
+        self.path = path
+        self.current = None
+        self.loaded = False
+        t = scene_thumb_cached(path)
+        if t is not None:
+            self.setPixmap(t)
+            self.loaded = True
+        self.set_current(current)
+
+    def set_current(self, current):
+        current = bool(current)
+        if current == self.current:
+            return
+        self.current = current
         self.setStyleSheet("QLabel { border: 2px solid %s; border-radius: 8px; background: %s; }"
                            % (ACC if current else BORDER, PANEL))
+
+    def fill(self, allow_decode=True):
+        """2.7.4: put the cached thumbnail in; decode only when allow_decode."""
+        if self.loaded:
+            return True
+        t = scene_thumb_cached(self.path)
+        if t is None and allow_decode:
+            t = scene_thumb(self.path)
+        if t is not None and not t.isNull():
+            self.setPixmap(t)
+            self.loaded = True
+        return self.loaded
+
+    def set_index(self, i):
+        self.i = i
         self.setToolTip("Scene %d" % (i + 1))
 
     def mouseReleaseEvent(self, ev):
@@ -1507,6 +1827,10 @@ class BoardPage(QWidget):
         strip.addStretch(1)
         self.strip = strip
         self.thumbs = []
+        self._strip_paths = None
+        self._thumb_timer = QTimer(self)          # 2.7.4: fills thumbnails gradually, never blocking a click
+        self._thumb_timer.setInterval(30)
+        self._thumb_timer.timeout.connect(self._thumb_step)
         strip.addStretch(1)
         self.strip_area.setWidget(inner)
         ev.addWidget(self.strip_area)
@@ -1632,25 +1956,77 @@ class BoardPage(QWidget):
                 self.dev_popup.hide()
 
     def _fill_strip(self, paths, index):
-        while self.strip.count():
-            it = self.strip.takeAt(0)
-            if it.widget() is not None:
-                it.widget().hide()
-                it.widget().deleteLater()
-        self.strip.addStretch(1)
-        self.thumbs = []
-        for i, p in enumerate(paths):
-            t = SceneThumb(i, p, i == index, self.strip_area.widget())
+        paths = list(paths)
+        keys = [scene_file_key(p) for p in paths]
+        if self._strip_paths == keys and len(self.thumbs) == len(paths):
+            # 2.7.4: same scenes, only the current one changed: just move the highlight
+            for i, t in enumerate(self.thumbs):
+                t.set_current(i == index)
+            if self.thumbs and 0 <= index < len(self.thumbs):
+                self.strip_area.ensureWidgetVisible(self.thumbs[index], 24, 0)
+            return
+        old = self._strip_paths or []
+        if (self.thumbs and len(old) == len(self.thumbs) and len(keys) == len(old) + 1 and keys[:len(old)] == old):
+            # 2.7.4: + ADD SCENE appended one picture: add one thumbnail instead of rebuilding all
+            i = len(old)
+            t = SceneThumb(i, paths[i], i == index, self.strip_area.widget())
             t.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
             t.picked.connect(self.scene_picked.emit)
-            self.strip.addWidget(t)
+            self.strip.insertWidget(self.strip.count() - 1, t)
             self.thumbs.append(t)
-        self.strip.addStretch(1)
+        else:
+            while self.strip.count():
+                it = self.strip.takeAt(0)
+                if it.widget() is not None:
+                    it.widget().hide()
+                    it.widget().deleteLater()
+            self.strip.addStretch(1)
+            self.thumbs = []
+            for i, p in enumerate(paths):
+                t = SceneThumb(i, p, i == index, self.strip_area.widget())
+                t.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+                t.picked.connect(self.scene_picked.emit)
+                self.strip.addWidget(t)
+                self.thumbs.append(t)
+            self.strip.addStretch(1)
+        self._strip_paths = keys
+        for i, t in enumerate(self.thumbs):
+            t.set_index(i)
+            t.set_current(i == index)
         inner = self.strip.parentWidget()
         n_t = len(self.thumbs)
         inner.setMinimumWidth(n_t * 84 + max(0, n_t - 1) * self.strip.spacing() + 4)
         if self.thumbs and 0 <= index < len(self.thumbs):
             QTimer.singleShot(0, lambda t=self.thumbs[index]: self.strip_area.ensureWidgetVisible(t, 24, 0))
+        missing = [t.path for t in self.thumbs if not t.loaded]
+        if missing:
+            scene_prefetch(missing, priority=3)
+            if not self._thumb_timer.isActive():
+                self._thumb_timer.start()
+
+    def _thumb_step(self):
+        """2.7.4: turn background-decoded pictures into thumbnails, a few per tick."""
+        scene_take_ready()
+        decoded = 0
+        left = 0
+        busy = self._loader_busy()
+        for t in self.thumbs:
+            if t.loaded:
+                continue
+            if scene_thumb_cached(t.path) is not None:
+                t.fill(allow_decode=False)
+            elif not busy and decoded < 2:
+                t.fill(allow_decode=True)      # loader idle (or failed on this file): decode here, max 2 per tick
+                decoded += 1
+            if not t.loaded:
+                left += 1
+        if left == 0:
+            self._thumb_timer.stop()
+
+    @staticmethod
+    def _loader_busy():
+        with _SCENE_LOCK:
+            return bool(_SCENE_QUEUE) or bool(_SCENE_QUEUED)
 # ==== end 2.7.0 board ====
 
 
@@ -2427,6 +2803,14 @@ class Main(QMainWindow):
         paths = self._scene_paths()
         self.scene_i = max(0, min(self.scene_i, len(paths) - 1)) if paths else 0
         dirty = self._owner_editing() and (self.draft_dirty or self._draft_differs())
+        if paths:
+            n_all = len(paths)
+            nb = [paths[(self.scene_i + 1) % n_all], paths[(self.scene_i - 1) % n_all]]
+            _SCENE_KEEP.clear()
+            _SCENE_KEEP.update(scene_file_key(p) for p in nb)
+            scene_prefetch(nb, priority=1)
+            QTimer.singleShot(60, scene_warm)
+            QTimer.singleShot(250, scene_warm)
         editing = self._owner_editing()
         self.board_page.set_scenes(paths, self.scene_i, self.pub_updated if not editing else "", dirty,
                                    published=bool(self.pub_scenes))
@@ -2436,14 +2820,23 @@ class Main(QMainWindow):
                                     if paths else COPYRIGHT)
 
     def _draft_differs(self):
+        """2.7.4: lightweight check. Compares file bytes (cached hashes) instead of re-encoding every scene to
+        JPEG on the GUI thread, and remembers the draft/published pair recorded at the last publish."""
         try:
-            a = [hashlib.sha256(board_encode_jpeg(p)[0]).hexdigest() for p, _s in self.draft]
+            draft_paths = [p for p, _s in self.draft]
             ref = self._published_paths()
-            if self.pub_scenes:
-                b = [hashlib.sha256(open(p, "rb").read()).hexdigest() for p in ref]
+            key = (tuple(scene_file_key(p) for p in draft_paths), tuple(scene_file_key(p) for p in ref))
+            if getattr(self, "_diff_key", None) == key:
+                return self._diff_val
+            a = board_light_sig(draft_paths)
+            b = board_light_sig(ref)
+            if a == b:
+                val = False
             else:
-                b = [hashlib.sha256(board_encode_jpeg(p)[0]).hexdigest() for p in ref]
-            return a != b
+                rec = board_clean_record()
+                val = not (rec is not None and rec["draft"] == a and rec["pub"] == b)
+            self._diff_key, self._diff_val = key, val
+            return val
         except Exception:
             return True
 
@@ -2558,6 +2951,8 @@ class Main(QMainWindow):
 
     def publish_scenes(self):
         """Owner: publish the whole scene set after one confirm (AOC ADAUGA)."""
+        if getattr(self, "_publishing", False):
+            return                                   # 2.7.4: already publishing; ignore a second click
         if not self._owner_ok or not self._owner_editing():
             return
         if not self.draft:
@@ -2566,20 +2961,30 @@ class Main(QMainWindow):
         n = len(self.draft)
         listing = "\n".join(["%d. %s" % (i, s) for i, (_p, s) in enumerate(self.draft, 1)][:20]
                             + (["\u2026 and %d more" % (n - 20)] if n > 20 else []))
+        self._publishing = True                      # 2.7.4: guard from the click until publishing ends
+        self.board_page.btn_publish.setEnabled(False)
+        try:
+            self._publish_scenes_inner(n, listing)
+        finally:
+            self._publishing = False
+            self._show_scenes()
+
+    def _publish_scenes_inner(self, n, listing):
         if not self._board_ask("%s: publish %d scene%s on the %s scene board?\n\n%s\n\n"
                                "Everyone with %s will see them after START." % (
                                    BOARD_PUBLISH_LABEL, n, "" if n == 1 else "s", APP, listing, APP),
                                BOARD_PUBLISH_LABEL):
-            return
-        problem = board_publish_auth_problem()      # 2.7.3: gh is checked here, not for showing the controls
-        if problem:
-            self._board_notify(problem)
             return
         paths = [p for p, _s in self.draft]
         prog = {"p": 0, "m": "Publishing the scenes\u2026", "done": False, "ok": False, "err": "", "v": 0}
 
         def work():
             try:
+                # 2.7.4: the gh sign-in check (runs gh) happens in the background, not on the GUI thread
+                problem = board_publish_auth_problem()      # 2.7.3: gh is checked here, not for showing the controls
+                if problem:
+                    prog["err"] = problem
+                    return
                 prog["v"] = board_publish(paths, progress=lambda p, m: prog.update(p=p, m=m))
                 prog["ok"] = True
             except Exception as e:
@@ -2611,6 +3016,11 @@ class Main(QMainWindow):
             self.draft_dirty = False
             self._board_stamp = -1
             self._refresh_board()
+            try:   # 2.7.4: remember that this draft is now the published board
+                board_store_clean_record([p for p, _s in (self.draft or [])], self._published_paths())
+            except Exception:
+                pass
+            self._diff_key = None
             self._board_notify("Published: board %d, %d scene%s. Everyone gets it automatically."
                                % (prog["v"], n, "" if n == 1 else "s"))
         else:
@@ -2642,8 +3052,8 @@ class Main(QMainWindow):
     def fullscreen_board(self):
         """Board fullscreen mode: the board scenes fullscreen in the present window. Esc leaves."""
         paths = self._scene_paths()
-        pix = [QPixmap(p) for p in paths]
-        pix = [p for p in pix if not p.isNull()]
+        paths = [p for p in paths if p and os.path.isfile(p)]
+        pix = LazyScenePixmaps(paths)               # 2.7.4: decode lazily instead of all 74 at once
         if not pix:
             return
         if self.board_present_win is not None:
@@ -2743,11 +3153,23 @@ class Main(QMainWindow):
         self._pptx_status = "Updating from PowerPoint\u2026"
         self._pptx_update_label()
         res = {}
+        draft_snapshot = list(self.draft or [])
+        draft_snapshot_paths = [p for p, _s in draft_snapshot]
+        baseline_snapshot = list(self._published_paths())
 
         def work():
             try:
                 slides, sig = pptx_render(path)
-                res.update(ok=True, slides=slides, sig=sig, path=path)
+                hashes = None
+                if not any(draft_is_pptx(it) for it in draft_snapshot):
+                    # 2.7.4: first sync compares pictures by JPEG hash; do that encoding here, off the GUI thread
+                    hashes = {}
+                    for p in list(slides) + list(draft_snapshot_paths) + list(baseline_snapshot):
+                        try:
+                            hashes[p] = hashlib.sha256(board_encode_jpeg(p)[0]).hexdigest()
+                        except Exception:
+                            pass
+                res.update(ok=True, slides=slides, sig=sig, path=path, hashes=hashes)
             except Exception as e:
                 res.update(ok=False, err=str(e), sig=pptx_signature(path), path=path)
         t = threading.Thread(target=work, daemon=True)
@@ -2777,7 +3199,7 @@ class Main(QMainWindow):
         if self.draft is None:
             self.draft = []
         baseline = self._published_paths()
-        merged = draft_merge_pptx(self.draft, res["slides"], base, baseline)
+        merged = draft_merge_pptx(self.draft, res["slides"], base, baseline, res.get("hashes"))
         self.draft = merged
         self._save_draft()
         pptx_store_sig(res["sig"])

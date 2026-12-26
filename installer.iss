@@ -1,4 +1,4 @@
-﻿#define MyVer "2.7.3"
+﻿#define MyVer "2.7.4"
 #define MyApp "AGE OF CHICS™ BY HYPERION"
 #define MyExe "AGE OF CHICS"
 [Setup]
