@@ -1,13 +1,13 @@
 {
-  "version": "2.7.2",
-  "url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.2/AGE-OF-CHICS-Setup-2.7.2.exe",
-  "installer_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.2/AGE-OF-CHICS-Setup-2.7.2.exe",
-  "portable_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.2/AGE-OF-CHICS-Portable-2.7.2.exe",
-  "release_url": "https://github.com/Teobokki/age-of-chics/releases/tag/v2.7.2",
-  "sha256": "d1da5d20bf103533c3bd47e39fd797c65f595c35b7123b291c2d2bde3ee2731a",
-  "size": 130519614,
-  "portable_sha256": "db63fce9a2ab4c82fac611630c65d5afbc531421e2fa08cfdb9d0b82e9340065",
-  "portable_size": 141290258,
+  "version": "2.7.3",
+  "url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.3/AGE-OF-CHICS-Setup-2.7.3.exe",
+  "installer_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.3/AGE-OF-CHICS-Setup-2.7.3.exe",
+  "portable_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.3/AGE-OF-CHICS-Portable-2.7.3.exe",
+  "release_url": "https://github.com/Teobokki/age-of-chics/releases/tag/v2.7.3",
+  "sha256": "f4cc162a6a37f94e11ce89e9f21c2e0ed32d37e8a3e475b7b64dc4480a60c864",
+  "size": 130520784,
+  "portable_sha256": "c0ceec3e0eb43ad6b6d1285945c9b6b0dd135086bef06898351cdf0da68167f9",
+  "portable_size": 141291493,
   "published": "2026-12-26",
-  "notes": "AGE OF CHICS™ BY HYPERION 2.7.2 — the home START button is now AGE OF CHICS™. On the owner's PC, START is powered by PowerPoint: it follows Downloads\\AGE OF CHICS.pptx (LINK PPTX / UNLINK PPTX and the sync status are inside EX DEV ONLY CONTROLS) and updates when the file is saved. PowerPoint slides and added pictures are saved in the owner draft and published to everyone with AOC ADAUGA. View > Slides, AOC™ DLC 2026 and debauche lux zvr™ are unchanged."
+  "notes": "AGE OF CHICS™ BY HYPERION 2.7.3 — fix: EX DEV ONLY CONTROLS now shows on the owner's PC when owner.json has \"owner\": true (gh no longer required to show it), and the button sits right beside AGE OF CHICS™ BY HYPERION FULLSCREEN MODE under the scene board. AOC ADAUGA finds the GitHub CLI in Emblade Starheart's owner tools folder, and shows a clear message if gh is missing instead of hiding the controls. Replace, Delete, LINK PPTX, UNLINK PPTX, the PowerPoint sync status and AOC ADAUGA stay inside EX DEV ONLY CONTROLS."
 }
