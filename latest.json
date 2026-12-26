@@ -1,13 +1,13 @@
 {
-  "version": "2.7.3",
-  "url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.3/AGE-OF-CHICS-Setup-2.7.3.exe",
-  "installer_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.3/AGE-OF-CHICS-Setup-2.7.3.exe",
-  "portable_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.3/AGE-OF-CHICS-Portable-2.7.3.exe",
-  "release_url": "https://github.com/Teobokki/age-of-chics/releases/tag/v2.7.3",
-  "sha256": "f4cc162a6a37f94e11ce89e9f21c2e0ed32d37e8a3e475b7b64dc4480a60c864",
-  "size": 130520784,
-  "portable_sha256": "c0ceec3e0eb43ad6b6d1285945c9b6b0dd135086bef06898351cdf0da68167f9",
-  "portable_size": 141291493,
+  "version": "2.7.4",
+  "url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.4/AGE-OF-CHICS-Setup-2.7.4.exe",
+  "installer_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.4/AGE-OF-CHICS-Setup-2.7.4.exe",
+  "portable_url": "https://github.com/Teobokki/age-of-chics/releases/download/v2.7.4/AGE-OF-CHICS-Portable-2.7.4.exe",
+  "release_url": "https://github.com/Teobokki/age-of-chics/releases/tag/v2.7.4",
+  "sha256": "d29b6e384d3417ea68911d343386f8217897c77f55d580e1df19997a928d2bee",
+  "size": 130532066,
+  "portable_sha256": "6aecb3a3d6a44513769efdc4af6938cbd34638c408950c085594482084ef292b",
+  "portable_size": 141303283,
   "published": "2026-12-26",
-  "notes": "AGE OF CHICS™ BY HYPERION 2.7.3 — fix: EX DEV ONLY CONTROLS now shows on the owner's PC when owner.json has \"owner\": true (gh no longer required to show it), and the button sits right beside AGE OF CHICS™ BY HYPERION FULLSCREEN MODE under the scene board. AOC ADAUGA finds the GitHub CLI in Emblade Starheart's owner tools folder, and shows a clear message if gh is missing instead of hiding the controls. Replace, Delete, LINK PPTX, UNLINK PPTX, the PowerPoint sync status and AOC ADAUGA stay inside EX DEV ONLY CONTROLS."
+  "notes": "AGE OF CHICS™ BY HYPERION 2.7.4 — faster buttons: scene pictures are cached, thumbnails load in the background and are not rebuilt on every click, the next/previous scenes are prepared ahead, FULLSCREEN MODE opens without decoding all scenes, the \"not published yet\" check no longer re-encodes every scene on each click, and + ADD SCENE / Replace / Delete / Move keep saved draft scenes in place. AOC ADAUGA: fixed \"HTTP 422 ReleaseAsset.name already exists\" by choosing a board-N higher than every existing board-* release and uploading with --clobber; the button is disabled on click so a double click cannot start two uploads."
 }
